@@ -7692,8 +7692,9 @@ var R_AMB = ['cv', 'arr'], R_C3 = ['PF', 'PM', 'FID'], R_C4 = ['PF', 'PM', 'FID'
 // en la matriz, una para las dos operaciones o una por operacion.
 var NOTA_DIVISA_ARR = 'El perfil declarado de arrendamiento solo admite pesos o dólares: la regla se alcanza en la revaloración, cuando las operaciones se pagaron en otra divisa';
 var REGLAS_EBR = [
-  { id: 'pep_afr', g: 'pep', ops: R_AMB, tipos: R_C4, def: 'Medio', d: 'pep', t: 'PEP activo, inactivo, familiar o relacionado', c: function(p){ return p.pepAFR; } },
-  { id: 'pep_iv', g: 'pep', ops: R_AMB, tipos: R_C4, def: 'Bajo', d: 'pep', t: 'PEP vencido', c: function(p){ return p.pepVencido && !p.pepAFR; } },
+  // El estatus PEP por si solo no fija nivel (30 de noviembre de 2026): cuenta
+  // combinado con la banda del estado, el dueno beneficiario, el cargo en el
+  // extranjero o el ingreso. La vigilancia del PEP no depende del nivel.
   { id: 'pep_roja', g: 'pep', ops: R_AMB, tipos: R_C4, def: 'Alto', d: 'banda', t: 'PEP activo, inactivo, familiar o relacionado con domicilio en estado de banda roja', c: function(p){ return p.pepAFR && p.banda === 'roja'; } },
   { id: 'pep_inter', g: 'pep', ops: R_AMB, tipos: R_C4, def: 'Medio', d: 'banda', t: 'PEP activo, inactivo, familiar o relacionado en estado de banda amarilla o naranja', c: function(p){ return p.pepAFR && p.banda === 'intermedia'; } },
   { id: 'pep_db', g: 'pep', ops: R_AMB, tipos: R_C3, def: 'Alto', d: 'pep', t: 'PEP activo, inactivo, familiar o relacionado que declara dueño beneficiario', n: 'Dueño beneficiario es la declaración de actuar por cuenta de otro, no los beneficiarios controladores', c: function(p){ return p.pepAFR && p.db; } },
@@ -7756,7 +7757,7 @@ var REGLAS_EBR = [
 var ELEMENTOS_RIESGO = { a: 'Actos u operaciones', b: 'Tipo de clientes', c: 'Paises y areas geograficas', d: 'Transacciones y canales' };
 var DELITOS_RIESGO = { LD: 'Lavado (art. 400 Bis)', FT: 'Financiamiento al terrorismo (art. 139 Quater)' };
 var ETIQUETAS_REGLA = {
-  pep_afr: ['b', 'LD'], pep_iv: ['b', 'LD'], pep_roja: ['b', 'LD'], pep_inter: ['b', 'LD'], pep_db: ['b', 'LD'], pep_ext: ['b', 'LD'],
+  pep_roja: ['b', 'LD'], pep_inter: ['b', 'LD'], pep_db: ['b', 'LD'], pep_ext: ['b', 'LD'],
   geo_csnu: ['c', 'LD,FT'], geo_cm: ['c', 'LD,FT'], geo_vig: ['c', 'LD,FT'], geo_fiscal: ['c', 'LD'], geo_roja: ['c', 'LD'], geo_ext: ['c', 'LD'], geo_rel_csnu: ['c', 'LD,FT'], geo_rel: ['c', 'LD,FT'],
   act: ['b', 'LD'], db: ['b', 'LD'], osfl: ['b', 'FT'], pm_joven: ['b', 'LD'], fid_joven: ['b', 'LD'], edad: ['b', 'LD'],
   c_pm_db: ['b', 'LD'],
@@ -7878,10 +7879,8 @@ function perfilRiesgo(d) {
   if (d.estatus_pep && d.estatus_pep !== 'NO APLICA' && !yaConfirmada) peps.push({ estatus: d.estatus_pep, quien: quienCli });
   partesPep.forEach(function(pp){ peps.push({ estatus: pp.estatus, quien: pp.parte + (pp.nombre ? ' ' + pp.nombre : '') }); });
   var afr = peps.filter(function(x){ return AFR.indexOf(x.estatus) >= 0; });
-  var ven = peps.filter(function(x){ return x.estatus === 'Vencido'; });
   p.pepAFR = afr.length > 0;
-  p.pepVencido = ven.length > 0;
-  p.det.pep = (afr.length ? afr : ven).map(function(x){ return x.estatus.toLowerCase() + ', ' + x.quien; }).join('; ');
+  p.det.pep = afr.map(function(x){ return x.estatus.toLowerCase() + ', ' + x.quien; }).join('; ');
   p.pepExt = d.pep_extranjero === 'SI' && !!d.estatus_pep && d.estatus_pep !== 'NO APLICA';
   // Articulo 23 Bis 3: PEP nacional (el cargo es en Mexico) con su ingreso
   // mensual declarado. El monto del mes es el maximo declarado, o el mes mas
