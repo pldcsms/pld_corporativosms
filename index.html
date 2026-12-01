@@ -1939,6 +1939,8 @@ function iniciarApp() {
         try { autoSyncPEPManager(); } catch(e){ console.warn('[PEPM] auto-sync', e); }
         // Screening diario de los clientes de arrendamiento, en segundo plano.
         try { iniciarScrMasivoDiario(); } catch(e){ console.warn('[SCR] diario', e); }
+        // Pagos de renta atrasados de los clientes de arrendamiento, en segundo plano.
+        try { iniciarRentasDiario(); } catch(e){ console.warn('[RENTA] diario', e); }
         // Sin la lista del historial no se guardan los cambios de nivel (art. 41 fr. IV).
         if (!App.listas[LISTA_HIST] && App.rol === 'admin') setTimeout(function(){ avisoFaltaHistorial(); }, 3000);
         if (!App.listas[LISTA_BIT] && App.rol === 'admin') setTimeout(function(){ avisoFaltaBitacora(); }, 5000);
@@ -2096,7 +2098,7 @@ var BIT_LISTAS = { PLD_Config: 'Configuracion', PLD_Usuarios: 'Configuracion', P
 var BIT_OBJETO = { PLD_Config: 'configuracion', PLD_Usuarios: 'rol de usuario', PLD_Clientes: 'expediente',
                    PLD_Ops_Liq: 'operacion', PLD_Alertas: 'alerta', PLD_Operaciones: 'aviso' };
 // Registros de PLD_Config que la app escribe sola (fechas de sincronizacion).
-var BIT_CONFIG_AUTOMATICA = ['scr_listas_config', 'scr_masivo_diario', 'pepm_sync'];
+var BIT_CONFIG_AUTOMATICA = ['scr_listas_config', 'scr_masivo_diario', 'pepm_sync', 'rentas_sin_pago_diario'];
 var BIT_EXCLUIR = { Datos: 1, id: 1, ediciones: 1, fecha_actualizacion: 1, _norm: 1, '@odata.etag': 1 };
 function bitCtx(o) { App._bitCtx = o; }
 function bitTomarCtx() { var c = App._bitCtx || null; App._bitCtx = null; return c; }
@@ -5676,6 +5678,8 @@ function pgConfigPerfil() {
     +'<div class="card-b">'
     + fila('Desviacion permitida sobre la renta', 'Si el total del mes supera la renta esperada mas este porcentaje, se alerta.',
            num('pct_desviacion', p.pct_desviacion, 0, 1000), '%')
+    + fila('Tolerancia para el pago de la renta', 'Renta sin pago: si desde el ultimo pago del contrato (o desde su inicio) pasa el periodo de la frecuencia declarada mas estos dias, se alerta para confirmar si el cliente cancelo el contrato. Se revisa a diario.',
+           num('dias_gracia_renta', diasToleranciaRenta(), 0, 90), 'dias')
     +'</div></div>'
 
     +'<div class="card"><div class="card-h"><span class="card-t">Clientes de riesgo Alto</span>'
@@ -5754,6 +5758,7 @@ function guardarPerfil() {
   // La regla pide vigilar al menos los seis primeros meses.
   CFG_PERFIL.meses_inicial   = Math.max(6, Math.round(g('meses_inicial', CFG_PERFIL.meses_inicial)));
   CFG_PERFIL.pct_inicial     = Math.max(0, g('pct_inicial', CFG_PERFIL.pct_inicial));
+  CFG_PERFIL.dias_gracia_renta = Math.min(90, Math.max(0, Math.round(g('dias_gracia_renta', diasToleranciaRenta()))));
   persistirPerfil('Configuracion de alertas guardada', 'perfil');
 }
 
@@ -12169,7 +12174,8 @@ function pgAlertas() {
     +'<div class="sb-item" onclick="altVista(this,\'est\',\'Cerrada\')">Cerradas</div>'
     +'<div class="sb-sec" style="margin-top:8px">Acciones</div>'
     +'<div class="sb-item" onclick="nuevaAlertaForm()">+ Nueva alerta</div>'
-    +'<div class="sb-item" onclick="nuevoAviso24hForm()">+ Aviso de 24 horas</div>');
+    +'<div class="sb-item" onclick="nuevoAviso24hForm()">+ Aviso de 24 horas</div>'
+    +'<div class="sb-item" onclick="revisarRentasAhora()" title="Clientes de arrendamiento sin el pago de renta esperado">&#8635; Revisar pagos de renta</div>');
 
   setMain('<div class="phdr">'
     +'<div><div class="ptit">Alertas PLD/FT</div><div class="psub">Panel de alertas por categoría</div></div>'
@@ -13514,7 +13520,8 @@ var CFG_PERFIL = {
   pct_desviacion_alto: 10,   // el mismo margen, menor, para clientes de riesgo Alto (art. 23 Ter 3)
   tipo_cambio_usd: 17.00,    // para normalizar montos en USD a MXN
   meses_inicial: 6,          // art. 23 Ter 1: meses desde la primera operacion
-  pct_inicial: 0             // % tolerado sobre el monto maximo mensual declarado
+  pct_inicial: 0,            // % tolerado sobre el monto maximo mensual declarado
+  dias_gracia_renta: 15      // dias despues del pago esperado antes de alertar la renta sin pago
 };
 (function() {
   var cached = localStorage.getItem('perfil_config');
@@ -20455,7 +20462,135 @@ function scrMasivoDiario() {
 function iniciarScrMasivoDiario() {
   setTimeout(scrMasivoDiario, 60000);              // un minuto despues de entrar
   setInterval(scrMasivoDiario, 30 * 60000);        // y cada media hora, por si cambia el dia
-}
+}
+// ── RENTA SIN PAGO (arrendamiento) ───────────────────────────
+// Cada contrato vigente de un cliente activo de arrendamiento debe recibir
+// pagos con la frecuencia que declaro en su perfil transaccional (mensual si
+// no la declaro). Si desde el ultimo pago del contrato, o desde su inicio si
+// aun no tiene pagos, ya paso un periodo mas los dias de tolerancia, se
+// alerta: el cliente se aparto de su perfil y hay que averiguar si cancelo o
+// termino el contrato. Una alerta por cada hueco (grupo_id con la fecha en que
+// se esperaba el pago): no se repite aunque se cierre, y un pago posterior
+// abre el siguiente periodo. Un contrato con fecha de termino anterior al pago
+// esperado no alerta. Corre una vez al dia por entidad mientras la app esta
+// abierta, y a pedido desde Alertas.
+var RENTA_DIARIO_KEY = 'rentas_sin_pago_diario', _rentaDiarioCorriendo = false;
+var MESES_FREC_RENTA = { MENSUAL: 1, TRIMESTRAL: 3, SEMESTRAL: 6, ANUAL: 12 };
+function isoDeXML(v) { var f = fechaXML(v); return f ? f.substring(0, 4) + '-' + f.substring(4, 6) + '-' + f.substring(6, 8) : ''; }
+// Suma meses a AAAA-MM-DD; el 31 de enero mas un mes es el 28 o 29 de febrero.
+function sumarMeses(f, n) {
+  var y = +f.substring(0, 4), m = +f.substring(5, 7) - 1 + n, d = +f.substring(8, 10);
+  var ult = new Date(y, m + 1, 0, 12).getDate();
+  return fechaISO(new Date(y, m, Math.min(d, ult), 12));
+}
+function difDiasEntre(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000); }
+function diasToleranciaRenta() { var v = parseInt(CFG_PERFIL.dias_gracia_renta, 10); return isNaN(v) ? 15 : Math.max(0, v); }
+function esOpDelCliente(o, c) {
+  return (o.id_cliente_ref && String(o.id_cliente_ref) === String(c.id))
+    || (!o.id_cliente_ref && c.num_cliente && String(o.num_cliente) === String(c.num_cliente));
+}
+// Contratos de c con el pago atrasado al dia h. ops: pagos de arrendamiento
+// del cliente, sin devueltos ni rechazados. Un pago sin contrato cuenta para
+// el contrato unico del cliente.
+function rentasSinPago(c, ops, h) {
+  if (!c || c.es_arrendamiento !== 'SI' || (c.estatus || 'Activo') !== 'Activo') return [];
+  var frec = MESES_FREC_RENTA[c.ptx_arr_frec] ? c.ptx_arr_frec : 'MENSUAL';
+  var ctrs = contratosDe(c), tol = diasToleranciaRenta(), out = [];
+  ctrs.forEach(function(k){
+    var ini = isoDeXML(k.inicio) || isoDeXML(c.fecha_alta), ter = isoDeXML(k.termino);
+    if (!ini || ini > h) return;
+    var pagos = (ops || []).filter(function(o){
+      var id = String(o.contrato_id || '');
+      return id ? id === String(k.id) : ctrs.length === 1;
+    }).map(function(o){ return isoDeXML(o.fecha_pago); }).filter(function(f){ return f && f <= h; }).sort();
+    var ultimo = pagos.length ? pagos[pagos.length - 1] : '';
+    var desde = ultimo > ini ? ultimo : ini;
+    var vence = sumarMeses(desde, MESES_FREC_RENTA[frec]), limite = sumarDias(vence, tol);
+    if (ter && ter < vence) return;       // el contrato termino antes del siguiente pago
+    if (h <= limite) return;
+    out.push({ contrato: k, frec: frec, declarada: !!MESES_FREC_RENTA[c.ptx_arr_frec], ultimo: ultimo, desde: desde,
+               vence: vence, limite: limite, dias: difDiasEntre(vence, h) });
+  });
+  return out;
+}
+// Crea la alerta del hueco si aun no existe (abierta o cerrada). true si la creo.
+function crearAlertaRentaSinPago(c, r, alertas) {
+  var gid = 'RENTA:' + c.id + ':' + r.contrato.id + ':' + r.vence;
+  if ((alertas || []).some(function(a){ return a.grupo_id === gid; })) return false;
+  var ctr = textoContrato(r.contrato);
+  var desc = 'Sin pagos de renta del contrato ' + ctr + ' desde ' + (r.ultimo ? 'el ultimo pago, del ' + r.ultimo : 'su inicio, el ' + r.desde)
+    + '. Con frecuencia ' + ptxEtiqueta(PTX_FREC, r.frec).toLowerCase() + (r.declarada ? ' declarada' : ' (no declarada; se toma mensual)')
+    + ' se esperaba un pago a mas tardar el ' + r.vence + ', con ' + diasToleranciaRenta() + ' dias de tolerancia. '
+    + 'El cliente se aparto de su perfil transaccional: confirma si cancelo o termino el contrato. Si es asi, registra la fecha de termino del contrato en el expediente; '
+    + 'si sigue vigente, documenta el motivo del atraso.';
+  var alerta = {
+    Title: 'ALT-RENTA-' + Date.now(),
+    nombre_cliente: nombreCliente(c), num_cliente: c.num_cliente || '', id_cliente_ref: c.id,
+    categoria: 'Perfil', tipo: 'Arrendamiento sin pago de renta', nivel: 'Medio', fraccion: 'ARI',
+    grupo_id: gid, grupo_desc: ctr + ' · pago esperado el ' + r.vence,
+    contrato_id: r.contrato.id, contrato_desc: ctr, ultimo_pago: r.ultimo, pago_esperado: r.vence,
+    descripcion: desc,
+    estatus: 'Abierta', estatus_atencion: 'Pendiente', folio_acuse: '', url_acuse: '',
+    registrado_por: App.cuenta ? App.cuenta.username : '', fecha_registro: hoy(),
+    entidad_id: c.entidad_id || '', entidad_nombre: c.entidad_nombre || ''
+  };
+  alertas.push(alerta);
+  bitCtx({ grupo: 'Screening y alertas', accion: 'Alerta de renta sin pago', resumen: nombreCliente(c) + ' · ' + ctr + ' · pago esperado el ' + r.vence });
+  spCreate('PLD_Alertas', alerta, null);
+  return true;
+}
+// forzar: revisa aunque ya se haya revisado hoy. cb(n) con las alertas nuevas
+// (null si ya habia una revision en curso).
+function revisarRentasSinPago(forzar, cb) {
+  if (_rentaDiarioCorriendo || !App.cuenta || !App.siteId) { if (typeof cb === 'function') cb(null); return; }
+  _rentaDiarioCorriendo = true;
+  var fin = function(n){ _rentaDiarioCorriendo = false; if (typeof cb === 'function') cb(n); };
+  spGet('PLD_Config', function(cfg){
+    var item = (cfg || []).filter(function(x){ return x.clave === RENTA_DIARIO_KEY; })[0] || null;
+    var fechas = JSON.parse(JSON.stringify((item && item.fechas) || {})), h = hoy();
+    spGet('PLD_Clientes', function(todos){
+      var cl = filtrarPermitidas(todos || []).filter(function(c){ return c.es_arrendamiento === 'SI' && (c.estatus || 'Activo') === 'Activo'; });
+      var ent = function(c){ return c.entidad_id || 'SIN_ENTIDAD'; };
+      var pend = [];
+      cl.forEach(function(c){ var e = ent(c); if ((forzar === true || fechas[e] !== h) && pend.indexOf(e) < 0) pend.push(e); });
+      if (!pend.length) { fin(0); return; }
+      spGet('PLD_Ops_Liq', function(ops){
+        spGet('PLD_Alertas', function(alertas){
+          var n = 0;
+          try {
+            var ari = (ops || []).filter(function(o){ return (o.fraccion || 'INM') === 'ARI' && !opExcluida(o); });
+            alertas = alertas || [];
+            cl.filter(function(c){ return pend.indexOf(ent(c)) >= 0; }).forEach(function(c){
+              var suyas = ari.filter(function(o){ return esOpDelCliente(o, c); });
+              rentasSinPago(c, suyas, h).forEach(function(r){ if (crearAlertaRentaSinPago(c, r, alertas)) n++; });
+            });
+          } catch(e) { console.warn('[RENTA] revision', e); }
+          pend.forEach(function(e){ fechas[e] = h; });
+          var datos = { clave: RENTA_DIARIO_KEY, Title: RENTA_DIARIO_KEY, fechas: fechas };
+          var listo = function(){
+            console.log('[RENTA] revision de pagos:', n, 'alerta(s) nueva(s)');
+            if (n && forzar !== true) toast(n + ' cliente(s) de arrendamiento sin el pago de renta esperado: revisa las alertas de Perfil transaccional', 'w');
+            fin(n);
+          };
+          if (item) spUpdate('PLD_Config', item.id, datos, listo); else spCreate('PLD_Config', datos, listo);
+        });
+      });
+    });
+  });
+}
+function iniciarRentasDiario() {
+  setTimeout(function(){ revisarRentasSinPago(false); }, 90000);            // minuto y medio despues de entrar
+  setInterval(function(){ revisarRentasSinPago(false); }, 30 * 60000);       // y cada media hora, por si cambia el dia
+}
+function revisarRentasAhora() {
+  toast('Revisando los pagos de renta...', 'i');
+  revisarRentasSinPago(true, function(n){
+    if (n === null) { toast('Ya hay una revision en curso; intenta en un momento', 'w'); return; }
+    toast(n ? n + ' alerta(s) nueva(s) de renta sin pago' : 'No hay rentas atrasadas nuevas', n ? 'w' : 's');
+    pgAlertas();
+  });
+}
+
 
 // Revaloracion y debida diligencia reforzada: las coincidencias por resolver
 // de esos clientes, con la misma regla sin duplicados.
