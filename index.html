@@ -519,10 +519,12 @@ function esTelefono() {
 // En telefono los asesores solo capturan clientes (alta, INE, documentos y
 // consulta de la ficha): sin Operaciones ni Reportes. Administradores y
 // supervisores consultan, resuelven alertas y aprueban, pero no cambian la
-// configuracion (UMA, modelo de riesgo, catalogos, roles).
+// configuracion (UMA, modelo de riesgo, catalogos, roles). Desde el 2 de
+// diciembre de 2026 nadie registra operaciones en el telefono: el cotejo de
+// listas se hace en computadora.
 var MODULOS_FUERA_TELEFONO = {
-  admin:      ['config'],
-  supervisor: ['config'],
+  admin:      ['config','operaciones'],
+  supervisor: ['config','operaciones'],
   usuario:    ['operaciones','reportes']
 };
 function modulosPermitidos() {
@@ -6186,6 +6188,7 @@ function dashRender(D, esTodas, entId) {
   // ── Newsletter (al final del panel) ──
   html += dashNewsletterCard(D.blog || [], !!App.listas['PLD_Blog']);
 
+  if (ROLES_REVAL.indexOf(App.rol) >= 0) html = bannerPendientesScr(cli) + html;
   if (ROLES_REVAL.indexOf(App.rol) >= 0) html = bannerRevaluacion(cli) + html;
   if (ROLES_REVAL.indexOf(App.rol) >= 0) html = bannerPlenariaGafi() + html;
   el.innerHTML = html;
@@ -10480,14 +10483,32 @@ function submitCliente(tipo, idEx) {
 
   // Asegurar que las listas de screening estén cargadas (última versión en SharePoint)
   // antes de cotejar — sin importar quién ni cuándo las cargó ese día.
-  pensador('Cotejando contra listas de sanciones y PEP...');
-  scrPrecalcularDatos(datos, function(){
+  // En el telefono no se coteja contra las listas: pesan demasiado para el
+  // equipo. El alta, o una edicion que agregue o cambie personas, queda como
+  // Prospecto "pendiente de screening" y se coteja en la sesion del
+  // administrador en computadora (procesarPendientesScr), que decide si pasa a
+  // Activo o a validacion. Una edicion sin cambio de personas no se re-coteja.
+  var enTelefono = esTelefono(), scrDiferido = false;
+  if (enTelefono && datos.estatus !== 'Bloqueado') {
+    var firmaNoms = function(d){ return _nombresAScreening(d).map(function(x){ return scrNorm(x.nombre); }).sort().join('|'); };
+    scrDiferido = !_orig || !!_orig.scr_pendiente || firmaNoms(datos) !== firmaNoms(_orig);
+  }
+  if (scrDiferido) {
+    datos.scr_pendiente = { desde: (_orig && _orig.scr_pendiente && _orig.scr_pendiente.desde) || hoy(),
+                            por: App.cuenta ? App.cuenta.username : '', estatus_deseado: datos.estatus };
+    datos.estatus = 'Prospecto';
+    datos.aprobacion = '';
+    datos.motivo_aprobacion = '';
+  }
+  pensador(enTelefono ? 'Guardando el expediente...' : 'Cotejando contra listas de sanciones y PEP...');
+  (enTelefono ? function(fn){ fn(); } : function(fn){ scrPrecalcularDatos(datos, fn); })(function(){
 
   // ── Rutina de aprobación: solo si los datos están completos ──
-  // Dispara si el cliente es riesgo alto o coincide en screening.
+  // Dispara si el cliente es riesgo alto o coincide en screening. Con el
+  // cotejo diferido, la decide el cotejo del administrador.
   var datosCompletos = (val.faltantes.length === 0);
   var evalAprob = { dispara:false, motivo:'', scrMatches:[] };
-  if (datosCompletos) {
+  if (datosCompletos && !scrDiferido) {
     evalAprob = evaluarAprobacionCliente(datos);
     if (evalAprob.dispara) {
       datos.estatus = 'Prospecto';
@@ -10556,8 +10577,10 @@ function submitCliente(tipo, idEx) {
         if (r) {
           datos.id = String(idEx);
           registrarEdicionRiesgo(_orig, datos);
-          subirConstanciaScreening(datos);   // re-cotejo: nueva constancia de busqueda
-          if (evalAprob.dispara) {
+          if (!enTelefono) subirConstanciaScreening(datos);   // re-cotejo: nueva constancia de busqueda
+          if (scrDiferido) {
+            toast('Expediente guardado como PROSPECTO: se cotejara contra las listas desde la computadora del administrador', 'w');
+          } else if (evalAprob.dispara) {
             datos.id_cliente_ref = idEx;
             crearAlertaAprobacion(datos, evalAprob);
             correoEnValidacion(datos);
@@ -10575,8 +10598,10 @@ function submitCliente(tipo, idEx) {
           datos.num_cliente = item.num_cliente;
           registrarHistorialRiesgo('Alta', null, item);
           _subirDocsPendientes(item.num_cliente, datos.Title || nombreClienteDatos(datos));
-          subirConstanciaScreening(datos);   // constancia de búsqueda contra listas
-          if (evalAprob.dispara) {
+          if (!enTelefono) subirConstanciaScreening(datos);   // constancia de búsqueda contra listas
+          if (scrDiferido) {
+            toast('Expediente #'+item.num_cliente+' guardado como PROSPECTO: se cotejara contra las listas desde la computadora del administrador', 'w');
+          } else if (evalAprob.dispara) {
             datos.id_cliente_ref = item.id;
             crearAlertaAprobacion(datos, evalAprob);
             correoEnValidacion(datos);
@@ -10669,6 +10694,7 @@ function renderFicha(c) {
               return rg.length ? '<span class="pill '+pR(c.riesgo)+'">Por regla: '+capEsc(rg.join(', '))+'</span>' : '';
             })())
     +((['Activo','Familiar','Relacionado a PEP'].indexOf(c.estatus_pep||'')>=0)?'<span class="pill p-mo">PEP: '+c.estatus_pep+(c.pep_origen==='listas'?' (confirmado en listas)':'')+'</span>':'')
+    +(c.scr_pendiente?'<span class="pill p-am" title="Capturado en telefono el '+capEsc(c.scr_pendiente.desde||'')+'; se coteja en la sesion del administrador">Pendiente de screening</span>':'')
     +(c.bloqueo_scr?'<span class="pill p-rj">Bloqueado por lista de sanciones</span>':'')
     +'</div>'
     +'<div class="psub">'+labelTipo(c.tipo)+' - '+(c.entidad_nombre||c.entidad_id||'')
@@ -15660,6 +15686,7 @@ function refrescarInmueblesOp() {
 document.addEventListener('change', function(ev){ if (ev.target && ev.target.name === 'id_cliente_ref_op') refrescarContratosOp(); });
 
 function nuevaLiqForm(datos) {
+  if (!tieneAcceso('operaciones')) { sinAcceso('operaciones'); return; }
   var d = datos || {};
   var fraccion = d.fraccion || App._fraccionOps || 'INM';
   var idEx = d.id || '';
@@ -20429,6 +20456,7 @@ function scrVistaMasivo() {
   var totalCli = clientesMasivo(App.clientes).length;
   setMain('<div class="phdr"><div><div class="ptit">Screening masivo</div>'
     + '<div class="psub">Clientes de arrendamiento y sus personas relacionadas contra las listas activas</div></div></div>'
+    + bannerPendientesScr(App.clientes)
     + '<div class="card"><div class="card-h"><span class="card-t">Configuración del screening masivo</span></div>'
     + '<div style="padding:16px">'
     + '<div class="alerta-banner" style="margin-bottom:12px">Revisa a <strong>' + totalCli + ' cliente(s) de arrendamiento</strong> y a sus personas relacionadas contra las listas seleccionadas. '
@@ -20515,6 +20543,70 @@ function scrEjecutarMasivo() {
 // Corrida diaria automatica: la primera sesion del dia de cada entidad la
 // hace en segundo plano. La fecha se guarda por entidad en PLD_Config.
 var SCR_DIARIO_KEY = 'scr_masivo_diario', _scrDiarioCorriendo = false;
+// ── Expedientes pendientes de screening ──
+// Los capturados en telefono (scr_pendiente). Se cotejan en la sesion del
+// administrador en computadora: si hay coincidencias o el riesgo es Alto,
+// siguen como Prospecto y van a validacion (alerta y correo, igual que un
+// alta en computadora); si no, pasan al estatus que pidio el asesor (Activo
+// solo con los datos completos). Queda la constancia de busqueda.
+var _scrPendCorriendo = false;
+function clientesPendientesScr(lista) { return (lista || []).filter(function(c){ return c && c.scr_pendiente; }); }
+function procesarPendientesScr(manual, cb) {
+  var fin = function(n){ _scrPendCorriendo = false; if (typeof cb === 'function') cb(n); };
+  if (App.rol !== 'admin' || esTelefono() || _scrPendCorriendo || !App.cuenta || !App.siteId) { if (typeof cb === 'function') cb(null); return; }
+  _scrPendCorriendo = true;
+  spGet('PLD_Clientes', function(todos){
+    var pend = clientesPendientesScr(filtrarPermitidas(todos || []));
+    if (!pend.length) { if (manual) toast('No hay expedientes pendientes de screening', 's'); fin(0); return; }
+    if (manual) pensador('Cotejando ' + pend.length + ' expediente(s) pendientes...');
+    conListasScr(function(){
+      if (!listasScrActivas()) { if (manual) { pensadorOff(); toast('No hay listas cargadas: no se pudo cotejar', 'e'); } fin(0); return; }
+      var i = 0, activos = 0, validacion = 0, quien = App.cuenta.username;
+      (function sig(){
+        if (i >= pend.length) {
+          if (manual) pensadorOff();
+          console.log('[SCR] pendientes cotejados:', pend.length, '| a validacion:', validacion, '| activados:', activos);
+          toast('Screening de ' + pend.length + ' expediente(s) capturados en telefono: ' + validacion + ' a validacion, ' + activos + ' activado(s)', validacion ? 'w' : 's');
+          fin(pend.length); return;
+        }
+        var c = pend[i++];
+        if (manual) pensadorPaso('Cotejando ' + i + ' de ' + pend.length + ': ' + nombreCliente(c));
+        scrPrecalcularDatos(c, function(){
+          var ev = evaluarAprobacionCliente(c);
+          var deseado = (c.scr_pendiente && c.scr_pendiente.estatus_deseado) || 'Prospecto';
+          var completos = !(Array.isArray(c.datos_faltantes) && c.datos_faltantes.length);
+          var cambios = { scr_pendiente: '', scr_cotejo: { fecha: hoy(), por: quien, coincidencias: ev.scrMatches.length, capturado_por: (c.scr_pendiente && c.scr_pendiente.por) || '' } };
+          if (ev.dispara) { cambios.estatus = 'Prospecto'; cambios.aprobacion = 'Pendiente'; cambios.motivo_aprobacion = ev.motivo; }
+          else { cambios.aprobacion = ''; cambios.motivo_aprobacion = ''; cambios.estatus = (deseado === 'Activo' && completos) ? 'Activo' : 'Prospecto'; }
+          spPatch('PLD_Clientes', c.id, cambios, function(ok){
+            if (ok && !ok.error) {
+              var c2 = Object.assign({}, c, cambios);
+              (App.clientes || []).forEach(function(x){ if (String(x.id) === String(c.id)) Object.assign(x, cambios); });
+              subirConstanciaScreening(c2);
+              if (ev.dispara) { validacion++; c2.id_cliente_ref = c.id; crearAlertaAprobacion(c2, ev); correoEnValidacion(c2); }
+              else if (cambios.estatus === 'Activo') activos++;
+            } else console.warn('[SCR] no se pudo guardar el cotejo de', nombreCliente(c));
+            setTimeout(sig, 100);
+          });
+        });
+      })();
+    });
+  });
+}
+function cotejarPendientesAhora() {
+  procesarPendientesScr(true, function(){ irA('dashboard'); });
+}
+// Aviso del panel y de Screening: expedientes que esperan el cotejo.
+function bannerPendientesScr(clientes) {
+  var n = clientesPendientesScr(clientes).length;
+  if (!n) return '';
+  var puede = App.rol === 'admin' && !esTelefono();
+  return '<div class="alerta-banner" style="background:#fff4e5;border:1px solid #c98a12;color:#7a5200;margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
+    + '<div style="flex:1;min-width:220px"><strong>' + n + (n === 1 ? ' expediente capturado' : ' expedientes capturados') + ' en telefono ' + (n === 1 ? 'espera' : 'esperan') + ' el cotejo contra las listas.</strong> '
+    + 'Siguen como Prospecto hasta entonces. ' + (puede ? 'Se cotejan solos cada media hora mientras tengas la app abierta.' : 'Se cotejan en la sesion del administrador.') + '</div>'
+    + (puede ? '<button class="btn btn-sm" onclick="cotejarPendientesAhora()">Cotejar ahora</button>' : '') + '</div>';
+}
+
 function scrMasivoDiario() {
   // Solo en la sesion de un administrador y en computadora: a supervisores y
   // asesores no les toca cargar este proceso.
@@ -20550,6 +20642,9 @@ function scrMasivoDiario() {
 }
 function iniciarScrMasivoDiario() {
   if (App.rol !== 'admin' || esTelefono()) return;
+  // Expedientes capturados en telefono: al entrar y cada media hora.
+  setTimeout(function(){ procesarPendientesScr(false); }, 45000);
+  setInterval(function(){ procesarPendientesScr(false); }, 30 * 60000);
   setTimeout(scrMasivoDiario, 60000);              // un minuto despues de entrar
   setInterval(scrMasivoDiario, 30 * 60000);        // y cada media hora, por si cambia el dia
 }
