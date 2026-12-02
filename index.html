@@ -6925,6 +6925,18 @@ function pgRevaluacion(clave) {
   var listo = function() {
     if (--pend > 0) return;
     var nListas = listasScrActivas();
+    var delCiclo = clientesDelCiclo(cic, D.cli);
+    if (!nListas) { armar(); return; }
+    // Screening por pedazos de todos los expedientes del ciclo.
+    var noms = [];
+    delCiclo.forEach(function(c){ _nombresAScreening(c).forEach(function(x){ noms.push(x.nombre); }); });
+    scrPrecalcularNombres(noms, armar, function(k, n){
+      var ct = document.getElementById('reval-ct');
+      if (ct) ct.innerHTML = '<div class="empty"><div class="spin" style="margin:0 auto 10px"></div>Revisando en las listas: ' + k + ' de ' + n + ' nombres...</div>';
+    });
+  };
+  var armar = function() {
+    var nListas = listasScrActivas();
     var evals = clientesDelCiclo(cic, D.cli).map(function(c){
       var ev = evaluarReval(c, opsDelClienteReval(c, D.ops, cic.desde, cic.hasta), cic);
       // Screening del expediente (cliente y personas relacionadas) con las listas vigentes.
@@ -10469,7 +10481,7 @@ function submitCliente(tipo, idEx) {
   // Asegurar que las listas de screening estén cargadas (última versión en SharePoint)
   // antes de cotejar — sin importar quién ni cuándo las cargó ese día.
   pensador('Cotejando contra listas de sanciones y PEP...');
-  cargarListasScreening(function(){
+  scrPrecalcularDatos(datos, function(){
 
   // ── Rutina de aprobación: solo si los datos están completos ──
   // Dispara si el cliente es riesgo alto o coincide en screening.
@@ -15921,17 +15933,74 @@ function scrEvaluarCliente(nombreCliente) {
   var fuente = App._scrData || [];   // fuente única: listas cargadas de los archivos de PEP Manager
   var conDatos = fuente.filter(function(l){ return l.activa && l._datos && l._datos.length > 0; });
   if (!conDatos.length) return [];
+  // Ya calculado por pedazos (scrPrecalcularNombres): copia, porque quien
+  // llama le agrega datos a cada coincidencia.
+  var k = scrMemoClave(nombreCliente);
+  if (SCR_MEMO[k]) return JSON.parse(JSON.stringify(SCR_MEMO[k]));
   var coincidencias = [];
   conDatos.forEach(function(lista) {
     var matches = scrBuscarEnLista(nombreCliente, lista._datos, SCR.umbralMatch);
-    matches.slice(0, 2).forEach(function(m) {
-      coincidencias.push({ lista: lista.nombre, listaId: lista.id, categoria: lista.categoria || '',
-        nombre: m.entrada.nombre, score: m.score,
-        tipo: m.entrada.tipo, uid: m.entrada.uid,
-        estatus: m.entrada.estatus || '', cargo: m.entrada.cargo || '', programa: m.entrada.programa || '' });
-    });
+    matches.slice(0, 2).forEach(function(m) { coincidencias.push(scrCoincidencia(lista, m)); });
   });
-  return coincidencias;
+  SCR_MEMO[k] = coincidencias;
+  return JSON.parse(JSON.stringify(coincidencias));
+}
+function scrCoincidencia(lista, m) {
+  return { lista: lista.nombre, listaId: lista.id, categoria: lista.categoria || '',
+    nombre: m.entrada.nombre, score: m.score,
+    tipo: m.entrada.tipo, uid: m.entrada.uid,
+    estatus: m.entrada.estatus || '', cargo: m.entrada.cargo || '', programa: m.entrada.programa || '' };
+}
+// ── Screening por pedazos ──
+// Comparar un nombre contra todas las listas son decenas de miles de
+// calculos; hechos de un jalon congelaban la pagina. Aqui se hacen por
+// pedazos de ~25 ms, cediendo el control al navegador entre uno y otro, y el
+// resultado queda en SCR_MEMO, de donde scrEvaluarCliente lo toma sin volver
+// a calcular. Mismo recorrido, mismo umbral y mismo recorte que
+// scrBuscarEnLista, asi que las coincidencias son identicas. La clave cambia
+// si se recargan las listas o el umbral.
+var SCR_MEMO = {};
+function scrMemoClave(nombre) {
+  return [SCR.umbralMatch, App._scrDataFecha ? +App._scrDataFecha : 0, scrNorm(nombre)].join('|');
+}
+function scrPrecalcularNombres(nombres, cb, progreso) {
+  conListasScr(function(){
+    var listas = (App._scrData || []).filter(function(l){ return l.activa && l._datos && l._datos.length > 0; });
+    var pend = [];
+    (nombres || []).forEach(function(n){
+      n = String(n || '').trim();
+      if (n && !SCR_MEMO[scrMemoClave(n)] && pend.indexOf(n) < 0) pend.push(n);
+    });
+    if (!listas.length || !pend.length) { cb(); return; }
+    var iN = 0, iL = 0, iE = 0, q = null, matches = [], coinc = [];
+    (function paso(){
+      var t0 = Date.now();
+      while (iN < pend.length) {
+        if (!q) { var qn = scrNorm(pend[iN]); q = { norm: qn, tokens: qn.split(' ') }; }
+        var lista = listas[iL], datos = lista._datos;
+        while (iE < datos.length) {
+          var e = datos[iE++];
+          var eNorm = e._norm || (e._norm = scrNorm(e.nombre));
+          var sc = scrSimilCore(q.norm, q.tokens, eNorm);
+          if (sc >= SCR.umbralMatch) matches.push({ score: sc, entrada: e });
+          if ((iE & 255) === 0 && Date.now() - t0 > 25) { setTimeout(paso, 0); return; }
+        }
+        matches.sort(function(a, b){ return b.score - a.score; });
+        matches.slice(0, 2).forEach(function(m){ coinc.push(scrCoincidencia(lista, m)); });
+        matches = []; iE = 0; iL++;
+        if (iL >= listas.length) {
+          SCR_MEMO[scrMemoClave(pend[iN])] = coinc;
+          coinc = []; iL = 0; iN++; q = null;
+          if (progreso) progreso(iN, pend.length);
+        }
+      }
+      cb();
+    })();
+  });
+}
+// Todas las personas de un expediente (las mismas que scrEvaluarClienteCompleto).
+function scrPrecalcularDatos(datos, cb, progreso) {
+  scrPrecalcularNombres(_nombresAScreening(datos).map(function(x){ return x.nombre; }), cb, progreso);
 }
 
 // Recopila todos los nombres a evaluar en screening (cliente y partes relacionadas)
@@ -17381,7 +17450,9 @@ function guardarLiq(idEx) {
   // el screening masivo).
   if (pagador === 'TERCERO' || fraccion !== 'ARI') {
     pensador(pagador === 'TERCERO' ? 'Revisando al tercero en las listas...' : 'Revisando al cliente en las listas...');
-    conListasScr(function(){ pensadorOff(); guardar(); });
+    scrPrecalcularNombres([pagador === 'TERCERO' ? datos.tercero_nombre : '',
+                           fraccion !== 'ARI' && cliOp ? nombreClienteDatos(cliOp) : ''],
+      function(){ pensadorOff(); guardar(); });
   }
   else guardar();
 }
@@ -17596,7 +17667,7 @@ function cargarLayoutExcel(input) {
   reader.readAsArrayBuffer(file);
 }
 
-function procesarExcel(data, fraccion) {
+function procesarExcel(data, fraccion, scrListo) {
   try {
     var wb = XLSX.read(data, {type:'array', cellDates:true});
 
@@ -17777,6 +17848,21 @@ function procesarExcel(data, fraccion) {
       registros.push(regImp);
     }
 
+    // Screening por pedazos de los terceros y, en compraventa, de los
+    // clientes del archivo; despues se vuelve a procesar ya sin calculos pesados.
+    if (!scrListo && registros.length) {
+      var nomsImp = [];
+      registros.forEach(function(d){
+        if (d.pagador === 'TERCERO' && d.tercero_nombre) nomsImp.push(d.tercero_nombre);
+        if ((d.fraccion || 'INM') !== 'ARI') {
+          (App.clientes || []).forEach(function(c){ if (String(c.id) === String(d.id_cliente_ref)) nomsImp.push(nombreClienteDatos(c)); });
+        }
+      });
+      pensadorPaso('Revisando terceros y clientes en las listas...');
+      scrPrecalcularNombres(nomsImp, function(){ procesarExcel(data, fraccion, true); },
+        function(i, n){ pensadorPaso('Revisando en las listas: ' + i + ' de ' + n + '...'); });
+      return;
+    }
     var msgSinTC = (sinTCImp.length
       ? (sinTCImp.length === 1 ? 'La fila ' : 'Las filas ') + sinTCImp.join(', ') + (sinTCImp.length === 1 ? ' no se importo' : ' no se importaron')
         + ': su moneda no tiene cotizacion de Banxico y falta el tipo de cambio. Capturalo en la columna "Tipo de cambio" y vuelve a cargarlas. '
@@ -19563,12 +19649,10 @@ function autoSyncPEPManager() {
   cargarSharesPEPM(function(){ _autoSyncPEPManager(); });
 }
 function _autoSyncPEPManager() {
-  // Los archivos se suben manualmente a SharePoint (cross-cuenta no es posible);
-  // al iniciar sesión solo cargamos en memoria las copias ya guardadas.
-  cargarListasScreening(function(data){
-    var total = (data||[]).reduce(function(s,l){ return s + l._datos.length; }, 0);
-    if (total) console.log('[PEPM] listas cargadas al iniciar:', total, 'registros');
-  });
+  // Las listas ya no se cargan al iniciar sesion: pesan y congelaban la
+  // pagina a todos los usuarios. Se cargan la primera vez que hacen falta
+  // (alta o edicion de un expediente, operacion con screening, revaloracion,
+  // screening diario o masivo) con conListasScr / cargarListasScreening.
 }
 
 // ── Obtener/guardar config de fechas de actualización ─────────
@@ -20381,12 +20465,14 @@ function scrMasivoClientes(clientes, o, cb) {
     if (i >= clientes.length) { if (cb) cb(hits); return; }
     var c = clientes[i++];
     if (o.progreso) o.progreso(i, clientes.length, nombreCliente(c));
-    var m = scrEvaluarClienteCompleto(c) || [];
-    if (o.listas) m = m.filter(function(x){ return o.listas.indexOf(x.listaId) >= 0; });
-    if (!m.length) { setTimeout(sig, 0); return; }
-    alertarCoincidenciasCliente(c, m, o.origen, null, function(nuevas){
-      if (nuevas.length) { hits.push({ c: c, nuevas: nuevas }); registrarScreeningNuevas(c, nuevas, o.origen); }
-      setTimeout(sig, 150);
+    scrPrecalcularDatos(c, function(){
+      var m = scrEvaluarClienteCompleto(c) || [];
+      if (o.listas) m = m.filter(function(x){ return o.listas.indexOf(x.listaId) >= 0; });
+      if (!m.length) { setTimeout(sig, 0); return; }
+      alertarCoincidenciasCliente(c, m, o.origen, null, function(nuevas){
+        if (nuevas.length) { hits.push({ c: c, nuevas: nuevas }); registrarScreeningNuevas(c, nuevas, o.origen); }
+        setTimeout(sig, 150);
+      });
     });
   })();
 }
@@ -20430,6 +20516,9 @@ function scrEjecutarMasivo() {
 // hace en segundo plano. La fecha se guarda por entidad en PLD_Config.
 var SCR_DIARIO_KEY = 'scr_masivo_diario', _scrDiarioCorriendo = false;
 function scrMasivoDiario() {
+  // Solo en la sesion de un administrador y en computadora: a supervisores y
+  // asesores no les toca cargar este proceso.
+  if (App.rol !== 'admin' || esTelefono()) return;
   if (_scrDiarioCorriendo || !App.cuenta || !App.siteId) return;
   _scrDiarioCorriendo = true;
   var fin = function(){ _scrDiarioCorriendo = false; };
@@ -20460,6 +20549,7 @@ function scrMasivoDiario() {
   });
 }
 function iniciarScrMasivoDiario() {
+  if (App.rol !== 'admin' || esTelefono()) return;
   setTimeout(scrMasivoDiario, 60000);              // un minuto despues de entrar
   setInterval(scrMasivoDiario, 30 * 60000);        // y cada media hora, por si cambia el dia
 }
