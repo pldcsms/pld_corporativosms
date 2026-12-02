@@ -2001,12 +2001,35 @@ function graph(method, endpoint, body, cb) {
 }
 
 function cargarListas(cb) {
-  graph('GET', '/sites/'+App.siteId+'/lists?$select=id,displayName&$top=50', null, function(data) {
+  // SharePoint solo devuelve las listas que el usuario puede ver: una que
+  // falta aqui es una lista sin permiso (o que no existe). $top alto para no
+  // dejar fuera listas reales por las del sistema.
+  graph('GET', '/sites/'+App.siteId+'/lists?$select=id,displayName&$top=200', null, function(data) {
     var m = {};
     if (data && data.value) data.value.forEach(function(l){ m[l.displayName]=l.id; });
     App.listas = m;
+    App._listasCargadas = !!(data && data.value);
     if (cb) cb();
   });
+}
+
+// Aviso de listas que la sesion no puede leer. Antes se pintaban vacias sin
+// explicacion ("Sin clientes registrados") y un permiso faltante pasaba por
+// falta de datos. Un solo aviso con todas las listas, una vez por lista y
+// sesion. Al administrador (dueno del sitio) solo le importan las esenciales:
+// las demas pueden no existir todavia y tienen su propio aviso de instalacion.
+var LISTAS_ESENCIALES = ['PLD_Clientes', 'PLD_Config', 'PLD_Alertas', 'PLD_Ops_Liq', 'PLD_Operaciones', 'PLD_Usuarios'];
+var _listasSinAcceso = [], _avisoSinAccesoT = null;
+function avisoListaSinAcceso(lista) {
+  if (!App._listasCargadas || _listasSinAcceso.indexOf(lista) >= 0) return;
+  if (App.rol === 'admin' && LISTAS_ESENCIALES.indexOf(lista) < 0) return;
+  _listasSinAcceso.push(lista);
+  console.warn('[SP] sin acceso a la lista', lista);
+  clearTimeout(_avisoSinAccesoT);
+  _avisoSinAccesoT = setTimeout(function(){
+    toast((App.rol === 'admin' ? 'Estas listas no aparecen en el sitio de SharePoint (no existen o no tienes acceso): ' : 'No tienes acceso en SharePoint a: ')
+      + _listasSinAcceso.join(', ') + '. ' + (App.rol === 'admin' ? 'Revisa el sitio.' : 'Pide al administrador que revise tus permisos.'), 'e');
+  }, 800);
 }
 
 // CRUD SharePoint — almacena todo como JSON en campo Datos.
@@ -2015,7 +2038,9 @@ function cargarListas(cb) {
 // explicito en la intencion.
 function spGet(lista, cb, filtro) {
   var lid = App.listas[lista];
-  if (!lid) { if(cb) cb([]); return; }
+  // Sin la lista: se avisa y se entrega como lectura fallida, para que quien
+  // crea-si-no-existe (configuracion) no duplique nada.
+  if (!lid) { avisoListaSinAcceso(lista); if(cb) cb([], {code:'SinLista', message:'Sin acceso a ' + lista}); return; }
   var acumulado = [];
   (function bajar(u){
     graph('GET', u, null, function(data) {
@@ -7277,7 +7302,13 @@ function pgClientes() {
     +'<input class="inp" id="busq" placeholder="Buscar nombre, RFC, No. cliente..." style="width:220px;font-size:12px;padding:5px 9px" oninput="buscarC(this.value)"></div>'
     +'<div id="tbl-c"><div class="empty"><div class="spin" style="margin:0 auto 10px"></div>Cargando...</div></div>'
     +'</div>');
-  spGet('PLD_Clientes', function(lista){
+  spGet('PLD_Clientes', function(lista, fallo){
+    if (fallo && fallo.code === 'SinLista') {
+      var elC = document.getElementById('tbl-c');
+      if (elC) elC.innerHTML = '<div class="empty">No tienes acceso a la lista de clientes (PLD_Clientes) en SharePoint. Pide al administrador que revise tus permisos.</div>';
+      App.clientes = [];
+      return;
+    }
     // Filtrar por entidad activa (excepto vista consolidada)
     if (App.entidadActual && App.entidadActual.id !== 'TODAS') {
       var entId = App.entidadActual.id;
@@ -20763,7 +20794,11 @@ function revisarRentasSinPago(forzar, cb) {
     });
   });
 }
-function iniciarRentasDiario() {
+function iniciarRentasDiario() {
+  // Solo en la sesion de un administrador y en computadora, como el screening
+  // diario: en las demas sesiones no se puede anotar en PLD_Config que ya
+  // corrio y se repetia en cada sesion.
+  if (App.rol !== 'admin' || esTelefono()) return;
   setTimeout(function(){ revisarRentasSinPago(false); }, 90000);            // minuto y medio despues de entrar
   setInterval(function(){ revisarRentasSinPago(false); }, 30 * 60000);       // y cada media hora, por si cambia el dia
 }
