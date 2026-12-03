@@ -4786,8 +4786,10 @@ function pgConfigEBRReglas() {
     + [2, 3, 4].map(function(n){ return '<option' + (n === cfg.umbral_agravantes ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>'
     + '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--brd);flex-wrap:wrap"><span style="flex:1;min-width:220px;font-size:13px;color:var(--tx2)">Edad de la persona fisica: menor de</span>'
     + num('edad_min', cfg.edad_min, 0, 130) + '<span style="font-size:13px;color:var(--tx2)">o mayor de</span>' + num('edad_max', cfg.edad_max, 0, 130) + '<span style="font-size:12px;color:var(--tx3)">años</span></div>'
-    + '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--brd);flex-wrap:wrap"><span style="flex:1;min-width:220px;font-size:13px;color:var(--tx2)">Persona moral o fideicomiso de reciente constitucion: menos de</span>'
+    + '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--brd);flex-wrap:wrap"><span style="flex:1;min-width:220px;font-size:13px;color:var(--tx2)">Persona moral de reciente constitucion: menos de</span>'
     + num('anios_joven', cfg.anios_joven, 0, 100) + '<span style="font-size:12px;color:var(--tx3)">años</span></div>'
+    + '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--brd);flex-wrap:wrap"><span style="flex:1;min-width:220px;font-size:13px;color:var(--tx2)">Fideicomiso de reciente constitucion: menos de</span>'
+    + num('anios_joven_fid', cfg.anios_joven_fid, 0, 100) + '<span style="font-size:12px;color:var(--tx3)">años</span></div>'
     + '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;flex-wrap:wrap"><span style="flex:1;min-width:220px;font-size:13px;color:var(--tx2)">PEP nacional (art. 23 Bis 3): el monto de un mes supera su ingreso mensual declarado</span>'
     + numDec('pep_veces_cv', cfg.pep_veces_cv) + '<span style="font-size:12px;color:var(--tx3)">veces en compraventa</span>'
     + numDec('pep_veces_arr', cfg.pep_veces_arr) + '<span style="font-size:12px;color:var(--tx3)">veces en arrendamiento</span></div>'
@@ -7782,7 +7784,7 @@ var REGLAS_EBR = [
   { id: 'db', g: 'est', ops: R_AMB, tipos: R_C3, def: 'Medio', t: 'Dueño beneficiario declarado, sin PEP activo, inactivo, familiar o relacionado', c: function(p){ return p.db && !p.pepAFR; } },
   { id: 'osfl', g: 'est', ops: R_AMB, tipos: ['PM'], def: 'Medio', t: 'Organizacion sin fines de lucro (asociacion civil, fundacion, institucion de asistencia privada o donataria autorizada)', n: 'Recomendacion 8 del GAFI: riesgo de financiamiento al terrorismo', c: function(p){ return p.osfl; } },
   { id: 'pm_joven', g: 'est', ops: R_AMB, tipos: ['PM'], def: 'Medio', t: function(c){ return 'Persona moral con menos de ' + c.anios_joven + ' años de constituida'; }, c: function(p){ return p.joven; } },
-  { id: 'fid_joven', g: 'est', ops: R_AMB, tipos: ['FID'], def: 'Agravante', t: function(c){ return 'Fideicomiso con menos de ' + c.anios_joven + ' años de constituido'; }, c: function(p){ return p.joven; } },
+  { id: 'fid_joven', g: 'est', ops: R_AMB, tipos: ['FID'], def: 'Agravante', t: function(c){ return 'Fideicomiso con menos de ' + c.anios_joven_fid + (c.anios_joven_fid === 1 ? ' año' : ' años') + ' de constituido'; }, c: function(p){ return p.joven; } },
   { id: 'edad', g: 'est', ops: R_AMB, tipos: ['PF'], def: 'Agravante', t: function(c){ return 'Menor de ' + c.edad_min + ' o mayor de ' + c.edad_max + ' años'; }, c: function(p){ return p.edad; } },
 
   { id: 'c_pm_db', g: 'cc', ops: R_AMB, tipos: ['PM'], def: 'Alto', t: 'Persona moral de reciente constitución que declara dueño beneficiario', c: function(p){ return p.joven && p.db; } },
@@ -7876,7 +7878,7 @@ function reglasEBRDefecto() {
       REGLAS_EBR.forEach(function(r){ if (reglaAplica(r, op, t)) n[op][t][r.id] = r.def; });
     });
   });
-  return { version: REGLAS_VERSION, niveles: n, umbral_agravantes: 2, edad_min: 20, edad_max: 75, anios_joven: 3, pep_veces_cv: 24, pep_veces_arr: 0.5 };
+  return { version: REGLAS_VERSION, niveles: n, umbral_agravantes: 2, edad_min: 20, edad_max: 75, anios_joven: 3, anios_joven_fid: 1, pep_veces_cv: 24, pep_veces_arr: 0.5 };
 }
 var REGLAS_VERSION = 3;
 function cfgReglas() {
@@ -7892,6 +7894,9 @@ function cfgReglas() {
   c.edad_min = num(g.edad_min, 20);
   c.edad_max = num(g.edad_max, 75);
   c.anios_joven = num(g.anios_joven, 3);
+  // Fideicomiso: umbral propio de 1 año (3 dic 2026). Antes compartia el de
+  // la persona moral; una configuracion guardada sin este dato toma el 1.
+  c.anios_joven_fid = num(g.anios_joven_fid, 1);
   c.pep_veces_cv = num(g.pep_veces_cv, 24);
   c.pep_veces_arr = num(g.pep_veces_arr, 0.5);
   // Version 2 (19 de octubre de 2026): por el articulo 23 Bis 4, un pais en la
@@ -8014,7 +8019,7 @@ function perfilRiesgo(d) {
   var actCod = String(d.actividad_scian || d.actividad_pf || '');
   p.act = !!actCod && (CFG_EBR.actividades_alto_riesgo || []).indexOf(actCod) >= 0;
   var anios = edadDesde(d.fecha_const);
-  p.joven = anios !== null && anios < cfg.anios_joven;
+  p.joven = anios !== null && anios < (p.tipo === 'FID' ? cfg.anios_joven_fid : cfg.anios_joven);
   var edad = edadDesde(d.fecha_nac);
   p.edad = edad !== null && (edad < cfg.edad_min || edad > cfg.edad_max);
 
