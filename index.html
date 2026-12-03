@@ -9023,7 +9023,7 @@ function htmlDomicilio(d, pref) {
     +'</select>'
     +'<span class="fhint">Elige de donde se toma el domicilio antes de digitalizar. Si digitalizas INE y constancia, el domicilio queda del que elijas aqui; puedes cambiarlo despues.</span></div>'
     +fg('Pais',pref+'pais_dom',true)+'<select class="sel" name="'+pref+'pais_dom" onchange="onPaisDomChange(this,\''+pref+'\')">'+optsPais(paisDom)+'</select></div>'
-    +'<div class="fg"><label class="lbl">Codigo postal</label>'
+    +'<div class="fg"><label class="lbl">Codigo postal <span class="req">*</span></label>'
     +'<input class="inp mono" name="'+pref+'cp" value="'+(d[pref+'cp']||'')+'" placeholder="00000" maxlength="5" '
     +'onblur="onCPDomicilio(this,\''+pref+'\')" onkeyup="if(event.key===\'Enter\')onCPDomicilio(this,\''+pref+'\')">'
     +'<span class="fhint">Al capturar el CP se autollenan estado, municipio y colonias</span></div>'
@@ -9034,7 +9034,7 @@ function htmlDomicilio(d, pref) {
     +'<input class="inp" name="'+pref+'colonia" value="'+(d[pref+'colonia']||'')+'" list="dl-col-'+pref+'" autocomplete="off">'
     +'<datalist id="dl-col-'+pref+'"></datalist></div>'
     +fg('Demarcacion territorial o municipio',pref+'municipio',true)+fi(pref+'municipio',d[pref+'municipio']||'','')
-    +fg('Ciudad o poblacion',pref+'ciudad',false)+fi(pref+'ciudad',d[pref+'ciudad']||'','')
+    +fg('Ciudad o poblacion',pref+'ciudad',true)+fi(pref+'ciudad',d[pref+'ciudad']||'','')
     +fg('Estado o entidad federativa',pref+'estado',true)+'<select class="sel" name="'+pref+'estado" onchange="onEstadoDomChange(this,\''+pref+'\')">'+opts(LISTAS.estados,estadoVal)+'</select></div>'
     +'<div class="fg" id="estado-ext-wrap-'+pref+'" style="display:'+(mostrarExt?'block':'none')+'">'
     +'<label class="lbl">Estado / entidad (extranjero) <span class="req">*</span></label>'
@@ -9049,14 +9049,14 @@ function htmlDomicilioExt(d, pref) {
   return '<div class="fgrid">'
     +secHdr('Domicilio '+(pref?'('+pref+')':''))
     +fg('Pais',pref+'pais_dom',true)+'<select class="sel" name="'+pref+'pais_dom">'+optsPais(d[pref+'pais_dom']||'')+'</select></div>'
-    +'<div class="fg"><label class="lbl">Codigo postal</label>'
+    +'<div class="fg"><label class="lbl">Codigo postal <span class="req">*</span></label>'
     +'<input class="inp mono" name="'+pref+'cp" value="'+(d[pref+'cp']||'')+'" placeholder="Codigo postal del pais" maxlength="20"></div>'
     +fiFull('Calle o vialidad',pref+'calle',d[pref+'calle']||'','Nombre de la calle, avenida o via',true)
     +fg('Numero exterior',pref+'num_ext',true)+fi(pref+'num_ext',d[pref+'num_ext']||'','')
     +fg('Numero interior',pref+'num_int',false)+fi(pref+'num_int',d[pref+'num_int']||'','Opcional')
-    +fg('Colonia o urbanizacion',pref+'colonia',false)+fi(pref+'colonia',d[pref+'colonia']||'','')
+    +fg('Colonia o urbanizacion',pref+'colonia',true)+fi(pref+'colonia',d[pref+'colonia']||'','')
     +fg('Demarcacion territorial o municipio',pref+'municipio',true)+fi(pref+'municipio',d[pref+'municipio']||'','')
-    +fg('Ciudad o poblacion',pref+'ciudad',false)+fi(pref+'ciudad',d[pref+'ciudad']||'','')
+    +fg('Ciudad o poblacion',pref+'ciudad',true)+fi(pref+'ciudad',d[pref+'ciudad']||'','')
     +fg('Estado / provincia / region',pref+'estado_ext',false)+fi(pref+'estado_ext',d[pref+'estado_ext']||'','')
     +'</div>';
 }
@@ -9193,9 +9193,17 @@ function htmlIdPF(d, pref, esMexicana) {
     +'</div>';
 }
 
+// Marca de los pares RFC/CURP en que basta uno (Anexos 4, 7 y 8).
+var ETQ_RFC_O_CURP = ' <span style="font-size:10px;font-weight:600;color:var(--am);text-transform:none">· RFC o CURP, al menos uno</span>';
+
 // --- CAMPOS DUENO BENEFICIARIO ---
-function htmlDuenoBen(d) {
+// Art. 12 fr. VII, primer parrafo: el dueno beneficiario de un cliente persona
+// fisica lleva los mismos datos del Anexo 3 o 5, incluidos domicilio y
+// actividad (3 dic 2026). En persona moral y fideicomiso bastan los datos del
+// segundo parrafo (Anexo 3 a) i, ii, iv y ix).
+function htmlDuenoBen(d, tipo) {
   var mostrar = d.tiene_dueno_ben === 'SI' ? 'block' : 'none';
+  var esPF = tipo === 'PF_MEX' || tipo === 'PF_EXT';
   return '<div class="fgrid">'
     +secHdr('Declaracion de Dueno Beneficiario (Art. 12 Fr. VII RCG)')
     +'<div class="fg full">'
@@ -9225,7 +9233,10 @@ function htmlDuenoBen(d) {
     +fg('Autoridad que la emite',null,true)+'<select class="sel" name="db_autoridad_id">'+opts(LISTAS.autoridades,d.db_autoridad_id||'')+'</select></div>'
     +fg('Telefono',null,false)+fi('db_telefono',d.db_telefono||'','10 digitos')
     +fg('Correo electronico',null,false)+fi('db_email',d.db_email||'','correo@dominio.com')
-    +fg('Actividad economica (catalogo SAT)',null,false)+'<select class="sel" name="db_actividad">'+optsActPF(d.db_actividad||'1000000')+'</select></div>'
+    +fg('Actividad economica (catalogo SAT)',null,esPF)+'<select class="sel" name="db_actividad">'+optsActPF(d.db_actividad||'1000000')+'</select></div>'
+    +'</div>'
+    +(esPF ? htmlDomicilio(d,'db_').replace(secHdr('Domicilio (db_)'), secHdr('Domicilio del dueno beneficiario')) : '')
+    +'<div class="fgrid">'
     +secHdr('Como ejerce el control o beneficio')
     +ftxt('Descripcion de como obtiene el beneficio o ejerce el control (Art. 3 Fr. IV RCG)','db_como_controla',d.db_como_controla||'')
     +'</div></div>'
@@ -9643,7 +9654,7 @@ function htmlFormPF_MEX(d) {
     +htmlDomicilio(d,'')
     +'</div>'
     +'<div class="card"><div class="card-h"><span class="card-t">Declaracion de Dueno Beneficiario</span></div>'
-    +htmlDuenoBen(d)
+    +htmlDuenoBen(d,'PF_MEX')
     +'</div>'
     +'<div class="card"><div class="card-h"><span class="card-t">Apoderado (si actua a nombre de otra persona)</span></div>'
     +'<div class="fgrid">'
@@ -9703,7 +9714,7 @@ function htmlFormPF_EXT(d) {
     +'</div>'
     +'</div>'
     +'<div class="card"><div class="card-h"><span class="card-t">Declaracion de Dueno Beneficiario</span></div>'
-    +htmlDuenoBen(d)
+    +htmlDuenoBen(d,'PF_EXT')
     +'</div>'
     +'<div class="card"><div class="card-h"><span class="card-t">Observaciones</span></div>'
     +'<div class="fgrid">'+ftxt('Observaciones generales','observaciones',d.observaciones||'')+'</div></div>'
@@ -9757,8 +9768,8 @@ function htmlFormPM_MEX(d) {
     +fg('Apellido materno',null,true)+fi('rl_ap_mat',d.rl_ap_mat||'','')
     +fiFull('Nombre(s) del representante','rl_nombre',d.rl_nombre||'','Sin abreviaturas',true)
     +fg('Fecha de nacimiento',null,true)+fi('rl_fecha_nac',d.rl_fecha_nac||'','DD-MM-AAAA')
-    +fg('RFC del representante',null,false)+fi('rl_rfc',d.rl_rfc||'','XXXX000000XX0','mono')
-    +fg('CURP del representante',null,false)+fi('rl_curp',d.rl_curp||'','18 caracteres','mono')
+    +fg('RFC del representante'+ETQ_RFC_O_CURP,null,false)+fi('rl_rfc',d.rl_rfc||'','XXXX000000XX0','mono')
+    +fg('CURP del representante'+ETQ_RFC_O_CURP,null,false)+fi('rl_curp',d.rl_curp||'','18 caracteres','mono')
     +fg('Pais de nacimiento',null,true)+fs('rl_pais_nac',optsPais(d.rl_pais_nac||'Mexico'))
     +fg('Pais de nacionalidad',null,true)+fs('rl_pais_nac2',optsPais(d.rl_pais_nac2||'Mexico'))
     +fg('Nombre de la identificacion',null,true)+fs('rl_tipo_id',opts(LISTAS.tiposId,d.rl_tipo_id||''))
@@ -9804,7 +9815,7 @@ function htmlFormPM_SIMP(d) {
     +secHdr('Datos de la entidad')
     +fiFull('Denominacion o razon social','razon_social',d.razon_social||'','Nombre completo de la entidad',true)
     +fg('Tipo de entidad (Anexo 7-A)',null,true)+fs('tipo_entidad',opts(LISTAS.tiposEntidadSimp,d.tipo_entidad||''))
-    +fg('RFC o fecha de constitucion',null,false)+fi('rfc',d.rfc||'','RFC o fecha de creacion')
+    +fg('RFC o fecha de constitucion',null,true)+fi('rfc',d.rfc||'','RFC o fecha de constitucion (DD-MM-AAAA)')
     +fg('Giro mercantil / actividad u objeto social (catalogo SAT)',null,true)+'<select class="sel" name="actividad_scian">'+optsGiroPM(d.actividad_scian||'1000000')+'</select></div>'
     +fg('Numero(s) de telefono',null,true)+fi('telefono',d.telefono||'','10 digitos')
     +fg('Correo electronico',null,false)+fi('email',d.email||'','correo@dominio.com')
@@ -9813,8 +9824,8 @@ function htmlFormPM_SIMP(d) {
     +fg('Apellido materno',null,true)+fi('rl_ap_mat',d.rl_ap_mat||'','')
     +fiFull('Nombre(s)','rl_nombre',d.rl_nombre||'','Sin abreviaturas',true)
     +fg('Fecha de nacimiento',null,true)+fi('rl_fecha_nac',d.rl_fecha_nac||'','DD-MM-AAAA')
-    +fg('RFC',null,false)+fi('rl_rfc',d.rl_rfc||'','','mono')
-    +fg('CURP',null,false)+fi('rl_curp',d.rl_curp||'','','mono')
+    +fg('RFC'+ETQ_RFC_O_CURP,null,false)+fi('rl_rfc',d.rl_rfc||'','','mono')
+    +fg('CURP'+ETQ_RFC_O_CURP,null,false)+fi('rl_curp',d.rl_curp||'','','mono')
     +fg('Nombre de la identificacion',null,true)+fs('rl_tipo_id',opts(LISTAS.tiposId,d.rl_tipo_id||''))
     +fg('Numero de identificacion',null,true)+fi('rl_num_id',d.rl_num_id||'','')
     +fg('Autoridad que la emite',null,true)+fs('rl_autoridad_id',opts(LISTAS.autoridades,d.rl_autoridad_id||''))
@@ -9871,8 +9882,8 @@ function htmlFormFIDEICOMISO(d) {
     +fg('Fecha de nacimiento',null,true)+fi('df_fecha_nac',d.df_fecha_nac||'','DD-MM-AAAA')
     +fg('Pais de nacimiento',null,true)+fs('df_pais_nac',optsPais(d.df_pais_nac||'Mexico'))
     +fg('Pais de nacionalidad',null,true)+fs('df_pais_nac2',optsPais(d.df_pais_nac2||'Mexico'))
-    +fg('RFC del delegado',null,false)+fi('df_rfc',d.df_rfc||'','','mono')
-    +fg('CURP del delegado',null,false)+fi('df_curp',d.df_curp||'','','mono')
+    +fg('RFC del delegado'+ETQ_RFC_O_CURP,null,false)+fi('df_rfc',d.df_rfc||'','','mono')
+    +fg('CURP del delegado'+ETQ_RFC_O_CURP,null,false)+fi('df_curp',d.df_curp||'','','mono')
     +fg('Nombre de la identificacion',null,true)+fs('df_tipo_id',opts(LISTAS.tiposId,d.df_tipo_id||''))
     +fg('Numero de identificacion',null,true)+fi('df_num_id',d.df_num_id||'','')
     +fg('Autoridad que la emite',null,true)+fs('df_autoridad_id',opts(LISTAS.autoridades,d.df_autoridad_id||''))
@@ -10273,7 +10284,9 @@ function validarCliente(frm, datos, tipo) {
 
   // RFC principal: 13 chars PF, 12 chars PM/fideicomiso
   var rfcV = (datos.rfc || '').trim();
-  if (rfcV && rfcV.length !== lenRFC)
+  // En la entidad del Anexo 7 el campo admite la fecha de constitucion.
+  var esFechaSimp = tipo === 'PM_SIMP' && /^\d{1,4}[-\/]\d{1,2}[-\/]\d{1,4}$/.test(rfcV);
+  if (rfcV && rfcV.length !== lenRFC && !esFechaSimp)
     bloq.push('El RFC debe tener ' + lenRFC + ' caracteres (' + (esPF ? 'persona física' : 'persona moral / fideicomiso') + '); tiene ' + rfcV.length);
 
   // RFCs secundarios (siempre personas físicas → 13)
@@ -10281,6 +10294,13 @@ function validarCliente(frm, datos, tipo) {
     var v = (datos[par[0]] || '').trim();
     if (v && v.length !== 13) bloq.push(par[1] + ' debe tener 13 caracteres; tiene ' + v.length);
   });
+
+  // Anexos 4, 7 y 8: del representante legal (o de quien realiza el acto) y del
+  // delegado fiduciario se recaba el RFC o la CURP; basta uno (3 dic 2026).
+  if ((tipo === 'PM_MEX' || tipo === 'PM_SIMP') && !String(datos.rl_rfc || '').trim() && !String(datos.rl_curp || '').trim())
+    faltan.push(tipo === 'PM_SIMP' ? 'RFC o CURP del representante o funcionario' : 'RFC o CURP del representante legal');
+  if (tipo === 'FIDEICOMISO' && !String(datos.df_rfc || '').trim() && !String(datos.df_curp || '').trim())
+    faltan.push('RFC o CURP del delegado fiduciario');
 
   // Politica: no se aceptan clientes vinculados a jurisdicciones con llamado
   // del GAFI a aplicar contramedidas. Bloquea siempre, tambien como prospecto.
@@ -10359,7 +10379,10 @@ function validarCliente(frm, datos, tipo) {
     reqVis++;
     if (!(el.value || '').trim()) {
       var lbl = w.querySelector('label');
-      faltan.push(lbl ? lbl.textContent.replace('*','').trim() : el.name);
+      // Los domicilios repetidos (dueno beneficiario, domicilio en Mexico)
+      // llevan las mismas etiquetas: se antepone de cual se trata.
+      var deQuien = /^db_/.test(el.name || '') ? 'Dueno beneficiario: ' : /^mx_/.test(el.name || '') ? 'Domicilio en Mexico: ' : '';
+      faltan.push(deQuien + (lbl ? lbl.textContent.replace('*','').trim() : el.name));
       faltLoop++;
     }
   });
@@ -11422,7 +11445,11 @@ function renderDuenBen(c) {
         +fcHtml('Nombre de la identificacion',c.db_tipo_id)+fcHtml('No. identificacion',c.db_num_id)
         +fcHtml('Autoridad',c.db_autoridad_id)
         +fcHtml('Telefono',c.db_telefono)+fcHtml('Correo',c.db_email)
-        +fcHtml('Actividad economica',actPFLabel(c.db_actividad)||c.db_actividad)+fcHtml('Como ejerce el control/beneficio',c.db_como_controla))
+        +fcHtml('Actividad economica',actPFLabel(c.db_actividad)||c.db_actividad)
+        +fcHtml('Domicilio',[c.db_calle, c.db_num_ext, c.db_num_int ? 'int. ' + c.db_num_int : '', c.db_colonia,
+            c.db_cp ? 'CP ' + c.db_cp : '', c.db_ciudad, c.db_municipio, c.db_estado_ext || (c.db_estado !== 'Otro' ? c.db_estado : ''), c.db_pais_dom]
+            .filter(Boolean).join(', '))
+        +fcHtml('Como ejerce el control/beneficio',c.db_como_controla))
       +'</div></div>';
   }
   return base;
