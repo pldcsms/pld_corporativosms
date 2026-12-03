@@ -1372,15 +1372,18 @@ var LISTAS = {
 };
 
 // Documentos requeridos por tipo
-// Documentos obligatorios por tipo (la constancia de dueño beneficiario se evalúa condicionalmente)
+// Documentos obligatorios por tipo. La constancia de dueño beneficiario y el
+// cuestionario ampliado se evalúan condicionalmente (DOCS_OBL_COND).
 var DOCS_OBL = {
   PF_MEX:    ['Identificacion oficial vigente','Constancia CURP','Constancia de Situacion Fiscal (RFC)',
                'Comprobante de domicilio (max 3 meses)','Formato de Conocimiento del Cliente'],
   PF_EXT:    ['Pasaporte vigente o documento migratorio INM','Comprobante de domicilio',
                'Formato de Conocimiento del Cliente'],
+  // Persona moral: la constancia de beneficiario controlador es obligatoria;
+  // la de dueño beneficiario es complementaria salvo que lo declare (3 dic 2026).
   PM_MEX:    ['Acta constitutiva (testimonio o copia certificada)','Cedula de Identificacion Fiscal (SAT)',
                'Comprobante de domicilio (max 3 meses)','Poder notarial del representante legal',
-               'Identificacion del representante legal','Constancia declaracion de Dueno Beneficiario',
+               'Identificacion del representante legal','Constancia de Beneficiario Controlador',
                'Formato de Conocimiento del Cliente'],
   PM_SIMP:   [], // entidad regulada — sin documentos obligatorios
   FIDEICOMISO:['Testimonio o acta constitutiva del fideicomiso','Cedula de Identificacion Fiscal del fideicomiso',
@@ -1388,7 +1391,15 @@ var DOCS_OBL = {
 };
 // Docs condicionalmente obligatorios: clave=nombre del doc, valor=función(cliente)→bool
 var DOCS_OBL_COND = {
-  'Constancia declaracion de Dueno Beneficiario': function(c){ return c.tiene_dueno_ben === 'SI'; }
+  'Constancia declaracion de Dueno Beneficiario': function(c){ return c.tiene_dueno_ben === 'SI'; },
+  // Solo con riesgo Medio o Alto, en todos los tipos (decision del 3 dic 2026).
+  // Con riesgo Bajo queda como complementario.
+  'Cuestionario Ampliado PLD': function(c){ return c.riesgo === 'Medio' || c.riesgo === 'Alto'; }
+};
+// Etiqueta de la pestana Documentos para los condicionales que ya aplican.
+var DOCS_OBL_COND_ETQ = {
+  'Constancia declaracion de Dueno Beneficiario': function(){ return 'Obligatorio: declara dueño beneficiario'; },
+  'Cuestionario Ampliado PLD': function(c){ return 'Obligatorio por riesgo ' + c.riesgo; }
 };
 
 // ── Regimen simplificado (art. 12 fr. V de las Reglas y Anexo 7) ──
@@ -1441,7 +1452,7 @@ var DOCS = {
                'Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
   PM_SIMP:   ['Documento que acredite existencia legal','Cedula de Identificacion Fiscal (SAT)',
                'Comprobante de domicilio','Identificacion del representante / funcionario',
-               'Formato de Conocimiento del Cliente','Avisos y acuses','Otros documentos soporte'],
+               'Formato de Conocimiento del Cliente','Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
   FIDEICOMISO:['Testimonio o acta constitutiva del fideicomiso','Cedula de Identificacion Fiscal del fideicomiso',
                'Poder del delegado fiduciario (si no esta en acta)','Identificacion del delegado fiduciario',
                'Formato de Conocimiento del Cliente','Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte']
@@ -11475,7 +11486,7 @@ function renderDocs() {
       var esCond = !!DOCS_OBL_COND[td];
       var tagObl = esObl
         ? (esCond
-            ? '<span style="font-size:10px;padding:2px 7px;border-radius:20px;background:var(--am3);color:var(--am);font-weight:600;margin-left:6px">Obligatorio si aplica</span>'
+            ? '<span style="font-size:10px;padding:2px 7px;border-radius:20px;background:var(--am3);color:var(--am);font-weight:600;margin-left:6px">'+(DOCS_OBL_COND_ETQ[td] ? DOCS_OBL_COND_ETQ[td](c) : 'Obligatorio si aplica')+'</span>'
             : '<span style="font-size:10px;padding:2px 7px;border-radius:20px;background:var(--rj3);color:var(--rj);font-weight:600;margin-left:6px">Obligatorio</span>')
         : '';
       var icono = !esObl
