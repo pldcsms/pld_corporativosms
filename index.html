@@ -6,6 +6,8 @@
 <title>PLD Corporativo SMS</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0C447C">
+<!-- Apariencia elegida en este navegador: se aplica antes de pintar para que no parpadee -->
+<script>try{if(localStorage.getItem('pld_ui')==='nueva')document.documentElement.setAttribute('data-ui','nueva');}catch(e){}</script>
 <meta name="application-name" content="PLD SMS">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -328,6 +330,99 @@ body.cam-abierta{overflow:hidden}
   .ent-pie{flex-direction:column;align-items:stretch}
   .ent-pie .btn{justify-content:center;min-height:44px}
 }
+
+/* ══ Apariencia nueva (opcional) ═══════════════════════════════════════
+   Capa aparte: solo aplica con <html data-ui="nueva">, que pone el boton de
+   apariencia de la barra superior (alternarApariencia; se recuerda por navegador).
+   Sin ese atributo la aplicacion se ve exactamente como siempre.
+   Para retirarla: borrar de aqui al final de la hoja de estilos. */
+.nav-ico,.kpis,.tb-txt{display:none}
+.tb-btn{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff;padding:4px 10px;border-radius:6px;font-size:12px;line-height:1.4;cursor:pointer;font-family:var(--f)}
+@media(max-width:768px){#btn-ui{display:none}}
+
+html[data-ui="nueva"]{
+  --bg:#f2f4f8;--tx:#17202e;--tx2:#4a5567;--tx3:#8791a2;
+  --brd:rgba(17,28,45,.09);--brd2:rgba(17,28,45,.17);
+  --rw:88px;
+  --sm1:0 1px 2px rgba(17,28,45,.05),0 1px 3px rgba(17,28,45,.05);
+  --sm2:0 10px 30px rgba(17,28,45,.14);
+}
+/* Colores, sombras y transiciones: valen en cualquier tamano de pantalla */
+html[data-ui="nueva"] #login-screen{background:var(--bg)}
+html[data-ui="nueva"] .login-box,html[data-ui="nueva"] .ent-box{box-shadow:var(--sm2)}
+html[data-ui="nueva"] .card{box-shadow:var(--sm1)}
+html[data-ui="nueva"] .card-t{font-size:13.5px}
+html[data-ui="nueva"] .card-h{gap:12px}
+html[data-ui="nueva"] .card-h .btn{white-space:nowrap;flex-shrink:0}
+html[data-ui="nueva"] .ptit{font-size:20px;letter-spacing:-.015em}
+html[data-ui="nueva"] .psub{font-size:12.5px}
+html[data-ui="nueva"] th{background:#f6f7fa;color:var(--tx2);font-size:10.5px;letter-spacing:.05em}
+html[data-ui="nueva"] tbody tr:hover td{background:#f4f7fb}
+html[data-ui="nueva"] .bc-hdr,html[data-ui="nueva"] .rt-toolbar{background:#f6f7fa}
+html[data-ui="nueva"] .pill{padding:3px 9px;font-weight:600}
+html[data-ui="nueva"] .btn{box-shadow:0 1px 2px rgba(17,28,45,.05);transition:background .15s,border-color .15s,filter .15s}
+html[data-ui="nueva"] .btn:hover{background:#f4f6fa;border-color:rgba(17,28,45,.28)}
+html[data-ui="nueva"] .btn-p:hover{background:var(--az2);border-color:var(--az2)}
+html[data-ui="nueva"] .btn-g:hover{background:var(--vd);border-color:var(--vd);filter:brightness(1.12)}
+html[data-ui="nueva"] .btn-r:hover{background:var(--rj);border-color:var(--rj);filter:brightness(1.12)}
+html[data-ui="nueva"] .inp,html[data-ui="nueva"] .sel,html[data-ui="nueva"] .txa{transition:border-color .15s,box-shadow .15s}
+html[data-ui="nueva"] .inp:focus,html[data-ui="nueva"] .sel:focus,html[data-ui="nueva"] .txa:focus{border-color:var(--az2);box-shadow:0 0 0 3px color-mix(in srgb,var(--az2) 20%,transparent)}
+html[data-ui="nueva"] .tab,html[data-ui="nueva"] .ftab{transition:color .15s}
+html[data-ui="nueva"] .tab:hover,html[data-ui="nueva"] .ftab:hover{color:var(--tx)}
+html[data-ui="nueva"] .tab.on,html[data-ui="nueva"] .ftab.on{color:var(--az2);font-weight:600}
+html[data-ui="nueva"] .sb-item.on{background:var(--az3);color:var(--az2);border-left-color:var(--az2)}
+html[data-ui="nueva"] .mo-bg{background:rgba(17,28,45,.45)}
+html[data-ui="nueva"] .mo{box-shadow:0 24px 70px rgba(17,28,45,.28)}
+html[data-ui="nueva"] .alerta-banner{border-radius:10px}
+html[data-ui="nueva"] #toast{border-radius:10px;box-shadow:var(--sm2)}
+html[data-ui="nueva"] #main,html[data-ui="nueva"] #sidebar{scrollbar-width:thin;scrollbar-color:rgba(17,28,45,.22) transparent}
+/* Indicadores de cabecera del panel principal */
+html[data-ui="nueva"] .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+html[data-ui="nueva"] .kpi{min-width:0;border-radius:var(--rl);padding:16px 18px;color:#fff;box-shadow:var(--sm1);background-image:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,0) 62%);transition:transform .15s,box-shadow .15s}
+html[data-ui="nueva"] .kpi[onclick]{cursor:pointer}
+html[data-ui="nueva"] .kpi[onclick]:hover{transform:translateY(-2px);box-shadow:var(--sm2)}
+html[data-ui="nueva"] .kpi-l{font-size:12.5px;font-weight:500;opacity:.93}
+html[data-ui="nueva"] .kpi-v{font-size:36px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin-top:4px}
+html[data-ui="nueva"] .kpi-s{font-size:11.5px;opacity:.86;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-ui="nueva"] .kpi-az{background-color:var(--az)}
+html[data-ui="nueva"] .kpi-rj{background-color:#b3261e}
+html[data-ui="nueva"] .kpi-am{background-color:#b85c0a}
+html[data-ui="nueva"] .kpi-vd{background-color:#0e7a5f}
+@media(max-width:900px){html[data-ui="nueva"] .kpis{grid-template-columns:1fr 1fr;gap:8px}}
+/* Armazon y espaciados: solo en escritorio. El telefono conserva su acomodo de siempre. */
+@media(min-width:769px){
+  html[data-ui="nueva"]{--th:56px;--sw:200px}
+  html[data-ui="nueva"] #topbar{left:var(--rw);background:#fff;border-bottom:1px solid var(--brd)}
+  html[data-ui="nueva"] .brand{width:auto;max-width:46vw;padding:0 22px;border-right:0}
+  html[data-ui="nueva"] #brand-logo{filter:none!important;height:30px!important;max-width:170px!important}
+  html[data-ui="nueva"] #brand-title{color:var(--tx)!important;font-size:15px!important}
+  html[data-ui="nueva"] #brand-entidad{color:var(--tx3)!important;font-size:11px!important}
+  /* el menu de modulos baja de la barra superior a un riel fijo a la izquierda */
+  html[data-ui="nueva"] #nav-bar{position:fixed;left:0;top:0;bottom:0;width:var(--rw);height:auto;flex:none;flex-direction:column;gap:2px;padding:14px 8px;background:var(--az);overflow-x:hidden;overflow-y:auto}
+  html[data-ui="nueva"] #nav-bar::before{content:"";flex-shrink:0;width:36px;height:36px;margin:0 auto 12px;border-radius:10px;background:rgba(255,255,255,.14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='white' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z'/%3E%3C/svg%3E") center/20px no-repeat}
+  html[data-ui="nueva"] .nav-item{flex-direction:column;justify-content:center;gap:5px;height:auto;min-height:58px;flex-shrink:0;padding:8px 2px;border-bottom:0;border-radius:10px;font-size:10.5px;font-weight:500;line-height:1.15;text-align:center;color:rgba(255,255,255,.72);transition:background .15s,color .15s}
+  html[data-ui="nueva"] .nav-item:hover{background:rgba(255,255,255,.1);color:#fff}
+  html[data-ui="nueva"] .nav-item.on{background:rgba(255,255,255,.18);color:#fff}
+  html[data-ui="nueva"] .nav-ico{display:block;width:21px;height:21px;flex-shrink:0}
+  html[data-ui="nueva"] #nav-nombre{color:var(--tx2)!important;font-size:12.5px!important}
+  html[data-ui="nueva"] .avatar{width:32px;height:32px;background:var(--az3);color:var(--az)}
+  html[data-ui="nueva"] .tb-btn{background:#fff;border-color:var(--brd2);color:var(--tx2);padding:6px 12px;border-radius:8px;transition:background .15s,color .15s}
+  html[data-ui="nueva"] .tb-btn:hover{background:#f4f6fa;color:var(--tx)}
+  html[data-ui="nueva"] .tb-txt{display:inline}
+  html[data-ui="nueva"] #layout{left:var(--rw)}
+  html[data-ui="nueva"] #main{padding:26px 30px}
+  html[data-ui="nueva"] #sidebar{padding:12px 0}
+  html[data-ui="nueva"] .sb-sec{padding:14px 18px 6px}
+  html[data-ui="nueva"] .sb-item{margin:1px 8px;padding:8px 10px;border-left:0;border-radius:8px;transition:background .12s,color .12s}
+  html[data-ui="nueva"] .phdr{margin-bottom:20px}
+  html[data-ui="nueva"] .card{margin-bottom:16px}
+  html[data-ui="nueva"] .card-h{padding:13px 18px}
+  html[data-ui="nueva"] .card-b{padding:18px}
+  html[data-ui="nueva"] th{padding:10px 14px}
+  html[data-ui="nueva"] td{padding:11px 14px}
+  html[data-ui="nueva"] .btn{border-radius:8px}
+  html[data-ui="nueva"] .mo{border-radius:14px}
+}
 </style>
 </head>
 <body>
@@ -362,7 +457,8 @@ body.cam-abierta{overflow:hidden}
     <button id="sb-toggle" type="button" onclick="toggleSB()" aria-label="Abrir menu de la seccion" title="Menu de la seccion">&#9776;</button>
     <span id="nav-nombre" style="font-size:12px;color:rgba(255,255,255,.65)"></span>
     <div class="avatar" id="nav-avatar">?</div>
-    <button onclick="cerrarSesion()" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff;padding:4px 10px;border-radius:6px;font-size:12px;cursor:pointer;font-family:var(--f)">Salir</button>
+    <button id="btn-ui" type="button" class="tb-btn" onclick="alternarApariencia()" aria-label="Cambiar apariencia" title="Cambiar entre la apariencia clasica y la nueva"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="tb-txt">Apariencia</span></button>
+    <button type="button" class="tb-btn" onclick="cerrarSesion()">Salir</button>
   </div>
 </div>
 
@@ -371,6 +467,7 @@ body.cam-abierta{overflow:hidden}
   <div id="sidebar"><div id="sb-ct"></div>
     <div id="sb-pie">
       <button type="button" class="btn" onclick="toggleSB();cambiarEntidad()">Cambiar entidad</button>
+      <button type="button" class="btn" onclick="toggleSB();alternarApariencia()">Cambiar apariencia</button>
       <button type="button" class="btn" onclick="cerrarSesion()">Cerrar sesion</button>
     </div>
   </div>
@@ -1489,7 +1586,8 @@ function loginMicrosoft() {
 }
 
 function cerrarSesion() {
-  var limpiar = function(){ try { localStorage.clear(); sessionStorage.clear(); } catch(e) {} };
+  // La apariencia elegida es una preferencia del navegador, no un dato de sesion: se conserva al salir.
+  var limpiar = function(){ try { var ui = localStorage.getItem('pld_ui'); localStorage.clear(); sessionStorage.clear(); if (ui) localStorage.setItem('pld_ui', ui); } catch(e) {} };
   var cuenta = App.cuenta || (msalApp && msalApp.getAllAccounts && msalApp.getAllAccounts()[0]) || null;
   if (msalApp && cuenta) {
     msalApp.logoutRedirect({
@@ -2400,9 +2498,33 @@ function renderNav() {
   var html = '';
   todos.forEach(function(i){
     if (permitidos.indexOf(i[0]) >= 0)
-      html += '<div class="nav-item" id="nav-'+i[0]+'" onclick="irA(\''+i[0]+'\')">'+i[1]+'</div>';
+      html += '<div class="nav-item" id="nav-'+i[0]+'" onclick="irA(\''+i[0]+'\')">'
+        + '<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(NAV_ICONOS[i[0]]||'')+'</svg>'
+        + i[1]+'</div>';
   });
   document.getElementById('nav-bar').innerHTML = html;
+}
+// Iconos del menu de modulos. Solo se ven con la apariencia nueva (.nav-ico esta oculto en la clasica).
+var NAV_ICONOS = {
+  dashboard:    '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  clientes:     '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.1.8 3.5 2.8 3.5 5.7"/>',
+  alertas:      '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5h-15z"/><path d="M10 21h4"/>',
+  avisos:       '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  operaciones:  '<path d="M4 8h15l-3-3M20 16H5l3 3"/>',
+  reportes:     '<path d="M3 20h18M6 20v-8M11 20V5M16 20v-6"/>',
+  screening:    '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  capacitacion: '<path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5V16c1.6 1.4 3.6 2 6 2s4.4-.6 6-2v-4.5"/>',
+  config:       '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
+};
+// Apariencia de la interfaz: clasica (por omision) o nueva. Se recuerda por navegador y no
+// toca datos ni configuracion: solo pone o quita el atributo data-ui de <html>, que es lo
+// que enciende la capa de estilos "Apariencia nueva" de la hoja de estilos.
+function alternarApariencia() {
+  var raiz = document.documentElement;
+  var nueva = raiz.getAttribute('data-ui') !== 'nueva';
+  if (nueva) raiz.setAttribute('data-ui', 'nueva'); else raiz.removeAttribute('data-ui');
+  try { if (nueva) localStorage.setItem('pld_ui', 'nueva'); else localStorage.removeItem('pld_ui'); } catch(e) {}
+  toast(nueva ? 'Apariencia nueva activada. El mismo boton regresa a la clasica.' : 'Apariencia clasica restaurada.');
 }
 // El cajon de la barra lateral solo existe en movil; en escritorio la barra
 // siempre esta a la vista y este boton ni se muestra.
@@ -6200,6 +6322,14 @@ function dashRender(D, esTodas, entId) {
     {label:'No aprobados', value:Math.max(0,resTot-aprob), color:'var(--rj)'}
   ];
 
+  // Indicadores de cabecera: solo se ven con la apariencia nueva (.kpis esta oculto en la clasica)
+  html += '<div class="kpis">'
+    + dashKpi('az', 'Clientes activos', activos, total + ' expedientes en total', "irA('clientes')")
+    + dashKpi('rj', 'Riesgo alto', alto, medio + ' en medio, ' + bajo + ' en bajo', "irA('clientes')")
+    + dashKpi('am', 'Alertas pendientes', aPend, aRev + ' en revision', tieneAcceso('alertas') ? "irA('alertas')" : '')
+    + dashKpi('vd', 'PEP identificados', peps, 'Activos, familiares o relacionados', '')
+    + '</div>';
+
   html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px">';
 
   html += dashCard('Distribucion de riesgo', dashDonutRow(riesgoSeg, total, 'clientes'));
@@ -6237,6 +6367,10 @@ function dashRender(D, esTodas, entId) {
 }
 
 // ── Helpers de graficas (SVG inline, sin librerias externas) ──
+function dashKpi(color, etiqueta, valor, nota, accion){
+  return '<div class="kpi kpi-'+color+'"'+(accion ? ' onclick="'+accion+'"' : '')+'>'
+    + '<div class="kpi-l">'+etiqueta+'</div><div class="kpi-v">'+valor+'</div><div class="kpi-s">'+nota+'</div></div>';
+}
 function dashCard(titulo, cuerpo){
   return '<div class="card"><div class="card-h"><span class="card-t">'+titulo+'</span></div><div class="card-b">'+cuerpo+'</div></div>';
 }
