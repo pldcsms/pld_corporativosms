@@ -10516,6 +10516,13 @@ function btnGuardar(idEx, tipo) {
 // ================================================================
 // conFigura: en un fideicomiso cada beneficiario controlador indica que figura
 // ocupa (Art. 23 Quinquies 1) y, si es fideicomitente o fideicomisario, cual.
+// Persona moral: como ejerce el control cada beneficiario controlador
+// (3 dic 2026, opciones dictadas por el usuario).
+var CONTROL_BC_PM = [
+  'Directa o indirectamente adquiera, sea titular o posea por cualquier título legal, el 25% o más de la composición accionaria o parte social del capital social del Cliente.',
+  'Persona física o grupo de personas físicas que tenga el control del Cliente por otros medios distintos a la fracción anterior, cuyas funciones se encuentren relacionadas con la estrategia, toma de decisiones y dirección de las principales políticas del Cliente.',
+  'Identificar a la persona física o grupo de personas que ocupa la posición de funcionario administrativo de mayor grado o de alta dirección.'
+];
 var FIGURAS_BC_FID = ['Fideicomitente','Fideicomisario','Fiduciario','Protector','Miembro del comite tecnico u organo equivalente','Otra persona con control efectivo'];
 function htmlBC(bc, idx, conFigura) {
   var oPaises = optsPais(bc.pais_nac||'Mexico');
@@ -10545,7 +10552,13 @@ function htmlBC(bc, idx, conFigura) {
     +campoNumId('bc_'+idx+'_', bc.num_id, bc.tipo_id || LISTAS.tiposId[0])
     +fg('Autoridad que la emite',null,true)+'<select class="sel" name="bc_'+idx+'_autoridad_id">'+opts(LISTAS.autoridades,bc.autoridad_id||'')+'</select></div>'
     +fg('Porcentaje de participacion (%)',null,false)+fi('bc_'+idx+'_pct',bc.pct||'','0-100')
-    +ftxt('Como ejerce el control (descripcion)','bc_'+idx+'_control',bc.control||'')
+    +(conFigura
+      ? ftxt('Como ejerce el control (descripcion)','bc_'+idx+'_control',bc.control||'')
+      : fg('Como ejerce el control',null,true).replace('class="fg', 'class="fg full')
+        +'<select class="sel" name="bc_'+idx+'_control"><option value="">-- Seleccionar --</option>'
+        // Un texto capturado antes de la lista se conserva como opcion.
+        +(bc.control && CONTROL_BC_PM.indexOf(bc.control) < 0 ? '<option value="'+capEsc(bc.control)+'" selected>'+capEsc(bc.control)+'</option>' : '')
+        +opts(CONTROL_BC_PM, bc.control||'')+'</select></div>')
     +'</div></div>';
 }
 
@@ -10734,6 +10747,9 @@ function validarCliente(frm, datos, tipo) {
     faltaAparte(tipo === 'PM_SIMP' ? 'RFC o CURP del representante o funcionario' : 'RFC o CURP del representante legal', ['rl_rfc', 'rl_curp']);
   if (tipo === 'FIDEICOMISO' && !String(datos.df_rfc || '').trim() && !String(datos.df_curp || '').trim())
     faltaAparte('RFC o CURP del delegado fiduciario', ['df_rfc', 'df_curp']);
+  // Persona moral: al menos un beneficiario controlador (3 dic 2026).
+  if (tipo === 'PM_MEX' && !(datos.beneficiarios || []).length)
+    faltaAparte('Al menos un beneficiario controlador', []);
 
   // Politica: no se aceptan clientes vinculados a jurisdicciones con llamado
   // del GAFI a aplicar contramedidas. Bloquea siempre, tambien como prospecto.
@@ -10811,7 +10827,9 @@ function validarCliente(frm, datos, tipo) {
       var lbl = w.querySelector('label');
       // Los domicilios repetidos (dueno beneficiario, domicilio en Mexico)
       // llevan las mismas etiquetas: se antepone de cual se trata.
-      var deQuien = /^db_/.test(el.name || '') ? 'Dueno beneficiario: ' : /^mx_/.test(el.name || '') ? 'Domicilio en Mexico: ' : '';
+      var nBC = /^bc_(\d+)_/.exec(el.name || '');
+      var deQuien = /^db_/.test(el.name || '') ? 'Dueno beneficiario: ' : /^mx_/.test(el.name || '') ? 'Domicilio en Mexico: '
+                  : nBC ? 'Beneficiario controlador #' + (Number(nBC[1]) + 1) + ': ' : '';
       faltan.push(deQuien + (lbl ? lbl.textContent.replace('*','').trim() : el.name));
       faltLoop++;
     }
