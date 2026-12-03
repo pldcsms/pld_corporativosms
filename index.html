@@ -5175,14 +5175,22 @@ function pgConfigEBRPuntos() {
       + '</div></div>'
     : '';
 
-  var avisoV2 = migracionV2Pendiente()
+  var modeloGuardado = 0;
+  try { modeloGuardado = Number(JSON.parse(localStorage.getItem('ebr_config') || '{}').modelo) || 0; } catch (e) {}
+  var avisoV2 = !migracionV2Pendiente() ? ''
+    : modeloGuardado === 4
     ? '<div class="card" style="border-left:4px solid var(--am)"><div class="card-b">'
       + '<div style="font-weight:600;margin-bottom:6px">Configuracion actualizada al modelo vigente</div>'
-      + '<div style="font-size:13px;color:var(--tx2);line-height:1.6">Se retiraron las contramedidas del GAFI, que por politica bloquean el alta, y se ajustaron los pesos de persona moral. Segun la version de la que venia, tambien se agregaron las matrices de persona moral simplificada y fideicomiso, las reglas determinantes y la dimension transaccional, '
+      + '<div style="font-size:13px;color:var(--tx2);line-height:1.6">En la matriz de fideicomiso, la antig&uuml;edad ahora suma sus puntos cuando tiene menos de <strong>1 a&ntilde;o</strong> de constituido (antes 3). '
+      + 'El cambio esta solo en pantalla: pulsa <strong>Guardar cambios</strong> para conservarlo.</div>'
+      + '</div></div>'
+    : '<div class="card" style="border-left:4px solid var(--am)"><div class="card-b">'
+      + '<div style="font-weight:600;margin-bottom:6px">Configuracion actualizada al modelo vigente</div>'
+      + '<div style="font-size:13px;color:var(--tx2);line-height:1.6">Se retiraron las contramedidas del GAFI, que por politica bloquean el alta, y se ajustaron los pesos de persona moral; en fideicomiso la antig&uuml;edad suma con menos de 1 a&ntilde;o. Segun la version de la que venia, tambien se agregaron las matrices de persona moral simplificada y fideicomiso, las reglas determinantes y la dimension transaccional, '
       + 'y los pesos de las matrices pasaron a los del modelo 2. Se conservaron los umbrales de edad y antiguedad, los puntos por estatus PEP, '
       + 'los estados y las actividades. El cambio esta solo en pantalla: pulsa <strong>Guardar cambios</strong> para conservarlo.</div>'
       + '</div></div>'
-    : '';
+    ;
   setMain('<div class="phdr"><div><div class="ptit">Nivel de Riesgo de clientes</div>'
     +'<div class="psub">Parametros del calculo de nivel de riesgo de clientes</div></div>'
     +'<button class="btn btn-p" onclick="guardarEBR()">Guardar cambios</button></div>'
@@ -13521,14 +13529,15 @@ var CFG_EBR = {
     SIMP: { sin_factores: true },
     // Fideicomiso: no tiene actividad economica reportable ni pais de
     // constitucion propio. PEP 35, dueno beneficiario 30, antiguedad 25,
-    // domicilio 10, con las mismas bandas de estados.
+    // domicilio 10, con las mismas bandas de estados. La antiguedad cuenta con
+    // menos de 1 año, igual que su regla (modelo 5, 3 dic 2026).
     FID: {
       pep: { 'NO APLICA': 0, 'Inactivo': 17, 'Vencido': 6, 'Activo': 35, 'Familiar': 35, 'Relacionado a PEP': 35 },
       dueno_beneficiario: { 'SI': 30, 'NO': 0 },
       geografia: {
         domicilio: { ext: 5, us: 5, csnu_sanciones: 10, gafi_vigilancia: 8, regimen_fiscal: 6 }
       },
-      antiguedad_min: 3, puntaje_antiguedad: 25
+      antiguedad_min: 1, puntaje_antiguedad: 25
     }
   },
   // Dimension transaccional, con lo que el cliente declara en su perfil. Por
@@ -13814,7 +13823,19 @@ function migrarModeloV2(cargado) {
 // fideicomiso, que salen de la matriz de persona moral. Una configuracion
 // guardada con el modelo 2 no las trae: se agregan las del codigo y se quitan
 // de la persona moral los tipos que ya no le corresponden.
-var MODELO_EBR = 4;
+var MODELO_EBR = 5;
+// Modelo 5 (3 dic 2026): en el fideicomiso la antiguedad suma con menos de
+// 1 año (antes 3), igual que la regla del fideicomiso de reciente constitucion.
+// Los puntos (25) no cambian.
+function migrarModeloV5(cargado) {
+  if (!cargado || Number(cargado.modelo) >= 5) return null;
+  var m = CFG_EBR.matriz || {};
+  if (m.FID) m.FID.antiguedad_min = 1;
+  CFG_EBR.modelo = 5;
+  MIGRACION_V2 = true;
+  console.info('[EBR] configuracion pasada al modelo 5: antiguedad del fideicomiso con menos de 1 año');
+  return true;
+}
 // Modelo 4: se retiran las contramedidas del GAFI de todas las matrices (por
 // politica esos clientes no se aceptan); en persona moral el pais de
 // constitucion sube vigilancia a 10 y regimen fiscal a 7, se quita el tipo de
@@ -13902,6 +13923,7 @@ function migracionEBRPendiente() {
   migrarModeloV2(obj);
   migrarModeloV3(obj);
   migrarModeloV4(obj);
+  migrarModeloV5(obj);
 })();
 
 // ── PERFIL TRANSACCIONAL ──────────────────────────────────────
@@ -14485,6 +14507,7 @@ function cargarConfigUMA() {
         migrarModeloV2(ebr);
         migrarModeloV3(ebr);
         migrarModeloV4(ebr);
+        migrarModeloV5(ebr);
       } catch(e) { console.warn('EBR config parse error', e); }
     }
     if (cfg.gafi_listas) {
