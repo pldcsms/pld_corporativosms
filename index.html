@@ -152,9 +152,25 @@ tbody tr:hover td{background:#f4f3ef}
 .fg.full{grid-column:1/-1}
 .fg.third{grid-column:span 1}
 .lbl{font-size:11px;font-weight:600;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
-.req{color:var(--rj);margin-left:2px}
+.req{color:var(--rj);margin-left:3px;font-size:15px;font-weight:700;line-height:1}
+/* Campos obligatorios: etiqueta mas grande y oscura, y borde del control mas marcado */
+.fg:has(> .lbl .req) > .lbl{font-size:12.5px;font-weight:700;color:var(--tx)}
+.fg:has(> .lbl .req) .inp:not(:focus),.fg:has(> .lbl .req) .sel:not(:focus),.fg:has(> .lbl .req) .txa:not(:focus){border-color:rgba(0,0,0,.34)}
 .inp,.sel,.txa{width:100%;padding:8px 10px;font-size:13px;font-family:var(--f);border:1px solid var(--brd2);border-radius:var(--r);background:#fff;color:var(--tx);outline:none}
 .inp:focus,.sel:focus,.txa:focus{border-color:var(--az2)}
+/* Obligatorios que siguen vacios: fondo tenue y barra a la izquierda; al capturar vuelven a verse normales */
+.inp.obl-vacio,.sel.obl-vacio,.txa.obl-vacio{background-color:#FFF5DF;box-shadow:inset 3px 0 0 #D98E1F}
+/* Leyenda y contador de obligatorios: en escritorio se quedan a la vista al desplazar el formulario */
+.obl-barra{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:9px 14px;border-radius:var(--r);font-size:12.5px;margin-bottom:12px;background:var(--am3);color:var(--am);border:1px solid rgba(133,79,11,.22);position:sticky;top:-14px;z-index:20;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+/* tapa la franja entre la barra superior y esta barra, para que el formulario no asome por arriba al desplazar */
+.obl-barra::before{content:"";position:absolute;left:-1px;right:-1px;bottom:100%;height:9px;background:var(--bg)}
+.obl-barra.completo{background:var(--vd3);color:var(--vd);border-color:rgba(15,110,86,.25)}
+.obl-ley{flex:1;min-width:220px}
+.obl-ley .req{margin-left:0;margin-right:2px}
+.obl-cont{font-weight:700;white-space:nowrap}
+.obl-ir{font:inherit;font-weight:600;color:inherit;background:rgba(255,255,255,.7);border:1px solid currentColor;border-radius:999px;padding:3px 12px;cursor:pointer;white-space:nowrap}
+.obl-ir:hover{background:#fff}
+.obl-barra.completo .obl-ir{display:none}
 .inp.mono{font-family:monospace}
 .fhint{font-size:11px;color:var(--tx3);margin-top:2px}
 .pep-ayuda{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;border:1px solid var(--brd2);background:#fff;font-size:10px;font-weight:700;color:var(--tx2);cursor:help;text-transform:none;letter-spacing:0;vertical-align:middle}
@@ -288,6 +304,8 @@ body.cam-abierta{overflow:hidden}
   #sb-pie .btn{width:100%;justify-content:center;min-height:44px}
   #brand-entidad{display:block;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* formularios y fichas a una columna */
+  .obl-barra{position:static;box-shadow:none}
+  .obl-barra::before{display:none}
   .fgrid{grid-template-columns:1fr;padding:12px;gap:10px}
   .fg2{grid-template-columns:1fr}
   .card{margin-bottom:12px}
@@ -374,6 +392,8 @@ html[data-ui="nueva"] .sb-item.on{background:var(--az3);color:var(--az2);border-
 html[data-ui="nueva"] .mo-bg{background:rgba(17,28,45,.45)}
 html[data-ui="nueva"] .mo{box-shadow:0 24px 70px rgba(17,28,45,.28)}
 html[data-ui="nueva"] .alerta-banner{border-radius:10px}
+html[data-ui="nueva"] .obl-barra{border-radius:10px}
+html[data-ui="nueva"] .inp.obl-vacio:focus,html[data-ui="nueva"] .sel.obl-vacio:focus,html[data-ui="nueva"] .txa.obl-vacio:focus{box-shadow:inset 3px 0 0 #D98E1F,0 0 0 3px color-mix(in srgb,var(--az2) 20%,transparent)}
 html[data-ui="nueva"] #toast{border-radius:10px;box-shadow:var(--sm2)}
 html[data-ui="nueva"] #main,html[data-ui="nueva"] #sidebar{scrollbar-width:thin;scrollbar-color:rgba(17,28,45,.22) transparent}
 /* Indicadores de cabecera del panel principal */
@@ -443,6 +463,7 @@ html[data-ui="nueva"] .phdr .btn{white-space:nowrap}
   html[data-ui="nueva"] .tb-btn{background:#fff;border-color:var(--brd2);color:var(--tx2);padding:6px 12px;border-radius:8px;transition:background .15s,color .15s}
   html[data-ui="nueva"] .tb-btn:hover{background:#f4f6fa;color:var(--tx)}
   html[data-ui="nueva"] .tb-txt{display:inline}
+  html[data-ui="nueva"] .obl-barra{top:-18px}
   html[data-ui="nueva"] #layout{left:var(--rw)}
   html[data-ui="nueva"] #main{padding:26px 30px}
   html[data-ui="nueva"] #sidebar{padding:12px 0}
@@ -4359,12 +4380,17 @@ function _preRellenarDesdeCURP(datos, pref, modo) {
     llenados += _aplicarDomicilio(pref, datos, 'INE');
   }
   // Reverso de la credencial INE
-  setV(pref+'ine_cic',           datos.ine_cic);
+  // El numero de identificacion de la credencial para votar es el CIC (decision
+  // del 3 dic 2026; antes ahi iba la clave de elector y el CIC tenia casilla
+  // propia). Leer el reverso implica que la identificacion es la credencial.
+  if (datos.ine_cic) {
+    var selTipo = frm.querySelector('[name="'+pref+'tipo_id"]');
+    if (selTipo && selTipo.tagName === 'SELECT' && selTipo.value !== LISTAS.tiposId[0]) selTipo.value = LISTAS.tiposId[0];
+    setV(pref+'num_id', datos.ine_cic);
+    var numCic = frm.querySelector('[name="'+pref+'num_id"]');
+    if (numCic) actualizarAyudaNumId(numCic);
+  }
   setV(pref+'ine_id_ciudadano',  datos.ine_id_ciudadano);
-  // La clave de elector es el numero de la credencial para votar, asi que va
-  // al campo de numero de identificacion. Se extraia y se tiraba, porque no
-  // habia ninguna casilla que la recibiera.
-  setV(pref+'num_id',            datos.clave_elector);
 
   var fuente = modo === 'reverso' ? 'el reverso del INE'
              : modo === 'anverso' ? 'el anverso del INE'
@@ -7610,7 +7636,7 @@ function iniciarForm(tipo, datos) {
   cerrarMo('mo-tipo');
   App._tipoForm = tipo;
   setMain(htmlFormBase(tipo, datos||{}));
-  setTimeout(actualizarRazonMx, 0);
+  setTimeout(function(){ actualizarRazonMx(); iniciarObligatorios(); }, 0);
 }
 
 // Muestra el campo de razon para operar en Mexico solo cuando aplica: un pais
@@ -9372,14 +9398,14 @@ function htmlIdPF(d, pref, esMexicana) {
     +(esMexicana?fg('RFC',pref+'rfc',false)+fi(pref+'rfc',d[pref+'rfc']||'','XXXX000000XX0','mono'):'')
     +(esMexicana?fg('CURP',pref+'curp',false)+fi(pref+'curp',d[pref+'curp']||'','18 caracteres','mono'):'')
     +(esMexicana
-      ? fg(tipoIdLabel,pref+'tipo_id',true)+fs(pref+'tipo_id',opts(LISTAS.tiposId,d[pref+'tipo_id']||''))
-      : fg(tipoIdLabel,pref+'tipo_id',true)+fi(pref+'tipo_id',d[pref+'tipo_id']||'','Ej: Pasaporte, Visa, Documento migratorio'))
-    +fg('Numero de identificacion',pref+'num_id',true)+fi(pref+'num_id',d[pref+'num_id']||'','')
-    // Reverso de la credencial para votar (modelos E a J): con estos dos datos el INE
-    // responde la vigencia en listanominal.ine.mx. Se prellenan por OCR del reverso.
+      ? fg(tipoIdLabel,pref+'tipo_id',true)+fsTipoId(pref+'tipo_id',opts(LISTAS.tiposId,d[pref+'tipo_id']||''))
+      : fg(tipoIdLabel,pref+'tipo_id',true)+fi(pref+'tipo_id',d[pref+'tipo_id']||'','Ej: Pasaporte, Visa, Documento migratorio').replace('<input ','<input oninput="actualizarAyudaNumId(this)" '))
+    +campoNumId(pref, d[pref+'num_id'], d[pref+'tipo_id'] || (esMexicana ? LISTAS.tiposId[0] : ''))
+    // Reverso de la credencial para votar (modelos E a J): con el CIC (que es el numero
+    // de identificacion de arriba) y este dato el INE responde la vigencia en
+    // listanominal.ine.mx. Los dos se prellenan por OCR del reverso.
     +(esMexicana
-      ? fg('CIC (reverso de la credencial INE)',pref+'ine_cic',false)+fi(pref+'ine_cic',d[pref+'ine_cic']||'','9 digitos','mono')
-        +fg('Identificador del ciudadano (reverso INE)',pref+'ine_id_ciudadano',false)+fi(pref+'ine_id_ciudadano',d[pref+'ine_id_ciudadano']||'','9 digitos','mono')
+      ? fg('Identificador del ciudadano (reverso INE)',pref+'ine_id_ciudadano',false)+fi(pref+'ine_id_ciudadano',d[pref+'ine_id_ciudadano']||'','9 digitos','mono')
       : '')
     +(esMexicana
       ? fg('Autoridad que la emite',pref+'autoridad_id',true)+fs(pref+'autoridad_id',opts(LISTAS.autoridades,d[pref+'autoridad_id']||''))
@@ -9425,8 +9451,8 @@ function htmlDuenoBen(d, tipo) {
     +fg('Pais de nacionalidad',null,true)+'<select class="sel" name="db_pais_nac2">'+optsPais(d.db_pais_nac2||'Mexico')+'</select></div>'
     +fg('RFC',null,false)+fi('db_rfc',d.db_rfc||'','XXXX000000XX0','mono')
     +fg('CURP',null,false)+fi('db_curp',d.db_curp||'','18 caracteres','mono')
-    +fg('Nombre de la identificacion',null,true)+'<select class="sel" name="db_tipo_id">'+opts(LISTAS.tiposId,d.db_tipo_id||'')+'</select></div>'
-    +fg('Numero de identificacion',null,true)+fi('db_num_id',d.db_num_id||'','')
+    +fg('Nombre de la identificacion',null,true)+fsTipoId('db_tipo_id',opts(LISTAS.tiposId,d.db_tipo_id||''))
+    +campoNumId('db_', d.db_num_id, d.db_tipo_id || LISTAS.tiposId[0])
     +fg('Autoridad que la emite',null,true)+'<select class="sel" name="db_autoridad_id">'+opts(LISTAS.autoridades,d.db_autoridad_id||'')+'</select></div>'
     +fg('Telefono',null,false)+fi('db_telefono',d.db_telefono||'','10 digitos')
     +fg('Correo electronico',null,false)+fi('db_email',d.db_email||'','correo@dominio.com')
@@ -9833,7 +9859,7 @@ function htmlFormPF_MEX(d) {
   return '<div class="phdr"><div><div class="ptit">'+(d.id?'Editar':'Nuevo')+' expediente - Persona fisica mexicana</div>'
     +'<div class="psub">Anexo 3 RCG LFPIORPI</div></div>'
     +'<button class="btn" onclick="pgClientes()">Volver</button></div>'
-    +'<div class="alerta-banner">Los campos marcados con <span class="req">*</span> son obligatorios segun el Anexo 3 de las RCG LFPIORPI.</div>'
+    +barraObligatorios('3')
     +'<form id="frm" onsubmit="return false">'
     +'<div class="card"><div class="card-h"><span class="card-t">Datos generales del expediente</span></div>'
     +'<div class="fgrid">'
@@ -9873,7 +9899,7 @@ function htmlFormPF_EXT(d) {
   return '<div class="phdr"><div><div class="ptit">'+(d.id?'Editar':'Nuevo')+' expediente - Persona fisica extranjera</div>'
     +'<div class="psub">Anexo 5 RCG LFPIORPI - Visitante o estancia distinta a residente</div></div>'
     +'<button class="btn" onclick="pgClientes()">Volver</button></div>'
-    +'<div class="alerta-banner">Los campos marcados con <span class="req">*</span> son obligatorios segun el Anexo 5 de las RCG LFPIORPI.</div>'
+    +barraObligatorios('5')
     +'<form id="frm" onsubmit="return false">'
     +'<div class="card"><div class="card-h"><span class="card-t">Datos generales del expediente</span></div>'
     +'<div class="fgrid">'
@@ -9927,7 +9953,7 @@ function htmlFormPM_MEX(d) {
   return '<div class="phdr"><div><div class="ptit">'+(d.id?'Editar':'Nuevo')+' expediente - Persona moral mexicana</div>'
     +'<div class="psub">Anexo 4 RCG LFPIORPI</div></div>'
     +'<button class="btn" onclick="pgClientes()">Volver</button></div>'
-    +'<div class="alerta-banner">Los campos marcados con <span class="req">*</span> son obligatorios segun el Anexo 4 de las RCG LFPIORPI.</div>'
+    +barraObligatorios('4')
     +'<form id="frm" onsubmit="return false">'
     +'<div class="card"><div class="card-h"><span class="card-t">Datos generales del expediente</span></div>'
     +'<div class="fgrid">'
@@ -9969,8 +9995,8 @@ function htmlFormPM_MEX(d) {
     +fg('CURP del representante'+ETQ_RFC_O_CURP,null,false)+fi('rl_curp',d.rl_curp||'','18 caracteres','mono')
     +fg('Pais de nacimiento',null,true)+fs('rl_pais_nac',optsPais(d.rl_pais_nac||'Mexico'))
     +fg('Pais de nacionalidad',null,true)+fs('rl_pais_nac2',optsPais(d.rl_pais_nac2||'Mexico'))
-    +fg('Nombre de la identificacion',null,true)+fs('rl_tipo_id',opts(LISTAS.tiposId,d.rl_tipo_id||''))
-    +fg('Numero de identificacion',null,true)+fi('rl_num_id',d.rl_num_id||'','')
+    +fg('Nombre de la identificacion',null,true)+fsTipoId('rl_tipo_id',opts(LISTAS.tiposId,d.rl_tipo_id||''))
+    +campoNumId('rl_', d.rl_num_id, d.rl_tipo_id || LISTAS.tiposId[0])
     +fg('Autoridad que la emite',null,true)+fs('rl_autoridad_id',opts(LISTAS.autoridades,d.rl_autoridad_id||''))
     +fg('Telefono del representante',null,false)+fi('rl_telefono',d.rl_telefono||'','10 digitos')
     +'</div></div>'
@@ -9997,6 +10023,7 @@ function htmlFormPM_SIMP(d) {
     +'<div class="psub">Anexo 7 RCG LFPIORPI - Regimen simplificado</div></div>'
     +'<button class="btn" onclick="pgClientes()">Volver</button></div>'
     +'<div class="alerta-banner"><span>Regimen simplificado aplicable a entidades del Anexo 7-A (instituciones financieras, dependencias publicas) de riesgo Bajo: el expediente se integra solo con estos datos. Si la entidad resulta de riesgo Medio o Alto, se le piden documentos.</span></div>'
+    +barraObligatorios('7')
     +'<form id="frm" onsubmit="return false">'
     +'<div class="card"><div class="card-h"><span class="card-t">Datos generales del expediente</span></div>'
     +'<div class="fgrid">'
@@ -10023,8 +10050,8 @@ function htmlFormPM_SIMP(d) {
     +fg('Fecha de nacimiento',null,true)+fi('rl_fecha_nac',d.rl_fecha_nac||'','DD-MM-AAAA')
     +fg('RFC'+ETQ_RFC_O_CURP,null,false)+fi('rl_rfc',d.rl_rfc||'','','mono')
     +fg('CURP'+ETQ_RFC_O_CURP,null,false)+fi('rl_curp',d.rl_curp||'','','mono')
-    +fg('Nombre de la identificacion',null,true)+fs('rl_tipo_id',opts(LISTAS.tiposId,d.rl_tipo_id||''))
-    +fg('Numero de identificacion',null,true)+fi('rl_num_id',d.rl_num_id||'','')
+    +fg('Nombre de la identificacion',null,true)+fsTipoId('rl_tipo_id',opts(LISTAS.tiposId,d.rl_tipo_id||''))
+    +campoNumId('rl_', d.rl_num_id, d.rl_tipo_id || LISTAS.tiposId[0])
     +fg('Autoridad que la emite',null,true)+fs('rl_autoridad_id',opts(LISTAS.autoridades,d.rl_autoridad_id||''))
     +'</div></div>'
     +'<div class="card"><div class="card-h"><span class="card-t">Domicilio</span></div>'
@@ -10045,7 +10072,7 @@ function htmlFormFIDEICOMISO(d) {
   return '<div class="phdr"><div><div class="ptit">'+(d.id?'Editar':'Nuevo')+' expediente - Fideicomiso</div>'
     +'<div class="psub">Anexo 8 RCG LFPIORPI</div></div>'
     +'<button class="btn" onclick="pgClientes()">Volver</button></div>'
-    +'<div class="alerta-banner">Los campos marcados con <span class="req">*</span> son obligatorios segun el Anexo 8 de las RCG LFPIORPI.</div>'
+    +barraObligatorios('8')
     +'<form id="frm" onsubmit="return false">'
     +'<div class="card"><div class="card-h"><span class="card-t">Datos generales del expediente</span></div>'
     +'<div class="fgrid">'
@@ -10081,8 +10108,8 @@ function htmlFormFIDEICOMISO(d) {
     +fg('Pais de nacionalidad',null,true)+fs('df_pais_nac2',optsPais(d.df_pais_nac2||'Mexico'))
     +fg('RFC del delegado'+ETQ_RFC_O_CURP,null,false)+fi('df_rfc',d.df_rfc||'','','mono')
     +fg('CURP del delegado'+ETQ_RFC_O_CURP,null,false)+fi('df_curp',d.df_curp||'','','mono')
-    +fg('Nombre de la identificacion',null,true)+fs('df_tipo_id',opts(LISTAS.tiposId,d.df_tipo_id||''))
-    +fg('Numero de identificacion',null,true)+fi('df_num_id',d.df_num_id||'','')
+    +fg('Nombre de la identificacion',null,true)+fsTipoId('df_tipo_id',opts(LISTAS.tiposId,d.df_tipo_id||''))
+    +campoNumId('df_', d.df_num_id, d.df_tipo_id || LISTAS.tiposId[0])
     +fg('Autoridad que la emite',null,true)+fs('df_autoridad_id',opts(LISTAS.autoridades,d.df_autoridad_id||''))
     +fg('Telefono del delegado',null,false)+fi('df_telefono',d.df_telefono||'','10 digitos')
     +'</div></div>'
@@ -10118,6 +10145,210 @@ function htmlFormBase(tipo, d) {
   if (tipo==='FIDEICOMISO') return htmlFormFIDEICOMISO(d);
   return '<div class="empty">Tipo no reconocido</div>';
 }
+
+// Donde esta el numero de cada identificacion. En la credencial para votar el
+// numero que se captura es el CIC (decision del usuario, 3 dic 2026): la etiqueta
+// del campo pasa a "Numero de identificacion (CIC)" y ya no hay casilla aparte
+// para el CIC. El icono junto a la etiqueta muestra el diagrama del reverso y las
+// demas; debajo del campo va la del documento elegido, como en el estatus PEP.
+var AYUDA_NUM_ID = {
+  'Credencial para votar': 'CIC: al reverso de la credencial, los primeros 9 digitos despues de IDMEX (incluye los ceros a la izquierda).',
+  'Pasaporte': 'Numero de pasaporte: arriba a la derecha de la pagina de datos (la de la fotografia). Son tambien los primeros 9 caracteres del segundo renglon al pie de esa pagina.',
+  'Cedula profesional': 'Numero de cedula profesional, impreso al frente.',
+  'Licencia de conducir': 'Numero de licencia, impreso al frente.',
+  'FM2 / FM3': 'Numero del documento migratorio, tal como aparece impreso.',
+  'Forma Migratoria': 'Numero de la forma migratoria, tal como aparece impreso.'
+};
+function defNumId(tipo) {
+  var t = String(tipo || '');
+  if (AYUDA_NUM_ID[t]) return AYUDA_NUM_ID[t];
+  // Extranjeros: el documento se escribe a mano
+  if (/pasaporte|passport/i.test(t)) return AYUDA_NUM_ID['Pasaporte'];
+  if (esCredencialVotar(t)) return AYUDA_NUM_ID['Credencial para votar'];
+  return '';
+}
+function esCredencialVotar(tipo) { return /credencial para votar|\bINE\b|\bIFE\b/i.test(String(tipo || '')); }
+// Etiqueta del numero segun el documento: en formularios y en la ficha.
+function lblNumId(tipo, corto) {
+  return (corto ? 'No. identificacion' : 'Numero de identificacion') + (esCredencialVotar(tipo) ? ' (CIC)' : '');
+}
+// CIC del titular. Los expedientes anteriores al 3 dic 2026 lo traen en ine_cic
+// (y en num_id la clave de elector); los nuevos, en num_id.
+function cicDe(c) {
+  if (!c) return '';
+  var n = String(c.num_id || '').replace(/\s/g, '');
+  if (esCredencialVotar(c.tipo_id) && /^\d{9}$/.test(n)) return n;
+  return String(c.ine_cic || '');
+}
+// Diagrama del reverso de la credencial para votar con el CIC senalado.
+function svgReversoCIC() {
+  var mono = 'font-family="monospace" font-size="9" fill="#1a1a18"';
+  return '<svg viewBox="0 0 296 150" width="100%" role="img" aria-label="Reverso de la credencial para votar: el CIC son los 9 digitos despues de IDMEX" style="display:block;margin:0 0 8px">'
+    + '<rect x="1" y="1" width="294" height="148" rx="10" fill="#eef0f5" stroke="#c9ced8"/>'
+    + '<rect x="14" y="12" width="26" height="9" fill="#1a1a18"/><rect x="48" y="12" width="96" height="9" fill="none" stroke="#1a1a18"/>'
+    + '<rect x="152" y="12" width="84" height="9" fill="none" stroke="#1a1a18"/><text x="282" y="20" text-anchor="end" font-size="9" font-weight="700" fill="#1a1a18">INE</text>'
+    + '<rect x="14" y="28" width="212" height="30" fill="#1a1a18"/><rect x="236" y="28" width="46" height="30" fill="#1a1a18"/>'
+    + '<rect x="14" y="65" width="180" height="20" fill="none" stroke="#1a1a18"/>'
+    + '<rect x="50" y="93" width="55" height="15" rx="7" fill="#fff" stroke="#c2187a" stroke-width="1.6"/>'
+    + '<text x="14" y="104" ' + mono + ' textLength="30" lengthAdjust="spacingAndGlyphs">IDMEX</text>'
+    + '<text x="53" y="104" font-family="monospace" font-size="9" font-weight="700" fill="#c2187a" textLength="49" lengthAdjust="spacingAndGlyphs">123456789</text>'
+    + '<text x="110" y="104" ' + mono + ' textLength="92" lengthAdjust="spacingAndGlyphs">0&lt;&lt;0000000000000</text>'
+    + '<text x="14" y="120" ' + mono + ' textLength="176" lengthAdjust="spacingAndGlyphs">0000000M0000000MEX&lt;00&lt;&lt;00000&lt;0</text>'
+    + '<text x="14" y="136" ' + mono + ' textLength="176" lengthAdjust="spacingAndGlyphs">APELLIDO&lt;APELLIDO&lt;&lt;NOMBRE&lt;&lt;&lt;&lt;</text>'
+    + '<rect x="214" y="68" width="34" height="16" rx="8" fill="#c2187a"/><text x="231" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">CIC</text>'
+    + '<path d="M214 76H204V88H78V93" fill="none" stroke="#c2187a" stroke-width="1.4"/>'
+    + '</svg>';
+}
+function ayudaNumId() {
+  return '<span class="pep-ayuda" tabindex="0" role="note" aria-label="Donde esta el numero de la identificacion">?<span class="pep-ayuda-txt">'
+    + svgReversoCIC()
+    + '<strong>Credencial para votar (INE):</strong> ' + AYUDA_NUM_ID['Credencial para votar']
+    + '<br><strong>Pasaporte:</strong> ' + AYUDA_NUM_ID['Pasaporte']
+    + '<br><strong>Otros documentos:</strong> el numero que identifica al documento, tal como aparece impreso.'
+    + '</span></span>';
+}
+// pref: prefijo de los nombres del bloque ('' titular, 'rl_', 'df_', 'db_', 'bc_0_'...).
+function campoNumId(pref, numero, tipo) {
+  return fg('<span id="numid-lbl-' + pref + '">' + lblNumId(tipo) + '</span>' + ayudaNumId(), pref + 'num_id', true)
+    + fi(pref + 'num_id', numero || '', esCredencialVotar(tipo) ? '9 digitos' : '')
+        .replace('<input ', '<input onfocus="actualizarAyudaNumId(this)" ')
+        .replace(/<\/div>$/, '<span class="fhint" id="numid-def-' + pref + '">' + defNumId(tipo) + '</span></div>');
+}
+// Lista de documentos de identificacion que actualiza la ayuda del numero al cambiar.
+function fsTipoId(name, opHtml) {
+  return '<select class="sel" name="' + name + '" onchange="actualizarAyudaNumId(this)">' + opHtml + '</select></div>';
+}
+// Se llama al cambiar el documento y al entrar al campo del numero (la lectura de
+// la credencial llena el tipo sin disparar eventos).
+function actualizarAyudaNumId(el) {
+  var pref = String(el.name || '').replace(/(tipo_id|num_id)$/, '');
+  var frm = el.form || document;
+  var tipo = frm.querySelector('[name="' + pref + 'tipo_id"]');
+  var t = tipo ? tipo.value : '';
+  var def = document.getElementById('numid-def-' + pref), lbl = document.getElementById('numid-lbl-' + pref);
+  var num = frm.querySelector('[name="' + pref + 'num_id"]');
+  if (def) def.textContent = defNumId(t);
+  if (lbl) lbl.textContent = lblNumId(t);
+  if (num) num.placeholder = esCredencialVotar(t) ? '9 digitos' : '';
+}
+
+// Las ayudas (?) se colocan con position:fixed al abrirse: asi no las recorta la
+// tarjeta que las contiene (overflow:hidden) ni se salen de la pantalla. Si no
+// caben debajo del icono, se abren hacia arriba.
+function colocarAyuda(ic) {
+  var t = ic.querySelector('.pep-ayuda-txt'); if (!t) return;
+  t.style.position = 'fixed'; t.style.left = '0px'; t.style.top = '0px';
+  var r = ic.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+  var x = Math.max(8, Math.min(r.left - 8, window.innerWidth - w - 8));
+  // En escritorio la barra superior es fija y taparia la ayuda: se abre por debajo de ella.
+  var tb = document.getElementById('topbar');
+  var minY = (tb && getComputedStyle(tb).position === 'fixed') ? tb.getBoundingClientRect().bottom + 8 : 8;
+  var y = r.bottom + 6;
+  if (y + h > window.innerHeight - 8) {
+    y = r.top - h - 6;
+    if (y < minY) y = Math.max(minY, window.innerHeight - 8 - h);
+  }
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+['mouseover', 'focusin'].forEach(function(ev){
+  document.addEventListener(ev, function(e){
+    var ic = e.target && e.target.closest ? e.target.closest('.pep-ayuda') : null;
+    if (ic) colocarAyuda(ic);
+  });
+});
+
+// ── Obligatorios del formulario: resalte de los vacios y contador ──────────
+// Campos marcados con * que estan a la vista (las secciones ocultas no cuentan).
+// Lo usan la validacion al guardar y el contador de la barra, para que ambos
+// cuenten lo mismo.
+function camposObligatorios(frm) {
+  var lista = [];
+  frm.querySelectorAll('.fg').forEach(function(w){
+    if (!w.querySelector('label .req')) return;      // no es obligatorio
+    if (w.offsetParent === null) return;              // sección oculta (p.ej. dueño beneficiario NO)
+    var el = w.querySelector('input.inp, select.sel, textarea.txa');
+    if (!el) return;
+    lista.push({ w: w, el: el, vacio: !(el.value || '').trim() });
+  });
+  return lista;
+}
+// Barra de arriba del formulario: la leyenda del asterisco y cuantos faltan.
+function barraObligatorios(anexo) {
+  return '<div class="obl-barra" id="obl-barra">'
+    + '<span class="obl-ley"><span class="req">*</span> Campo obligatorio segun el Anexo ' + anexo + ' de las RCG LFPIORPI. Los que faltan se ven resaltados.</span>'
+    + '<span class="obl-cont" id="obl-cont" aria-live="polite"></span>'
+    + '<button type="button" class="obl-ir" onclick="irAObligatorio()">Ir al siguiente</button>'
+    + '</div>';
+}
+var _oblEspera = null, _oblCiclo = null, _oblSello = 0;
+// Marca los obligatorios vacios y actualiza el contador. Se vuelve a llamar al
+// escribir, al cambiar una lista y cada poco mientras el formulario esta abierto:
+// la lectura de documentos y el codigo postal llenan campos sin disparar eventos.
+function marcarObligatorios() {
+  var frm = document.getElementById('frm'), barra = document.getElementById('obl-barra');
+  if (!frm || !barra) {
+    if (_oblCiclo) { clearInterval(_oblCiclo); _oblCiclo = null; }
+    return;
+  }
+  var lista = camposObligatorios(frm), faltan = 0, total = lista.length, sello = ++_oblSello, marcados = 0;
+  function marca(el) { el._oblSello = sello; el.classList.add('obl-vacio'); marcados++; }
+  lista.forEach(function(o){
+    if (o.vacio) { faltan++; marca(o.el); }
+  });
+  // La cuenta sale de la misma validacion que el guardado, que ademas revisa
+  // datos sin asterisco (RFC o CURP del representante, razon para operar en
+  // Mexico, fin del cargo...). Si fallara, queda la cuenta de los asteriscos.
+  var val = null;
+  try { val = validarCliente(frm, datosDelFormulario(frm, App._tipoForm), App._tipoForm); } catch (e) { val = null; }
+  if (val) {
+    faltan = val.faltantes.length; total = val.reqTotal;
+    val.camposAparte.forEach(function(n){
+      var el = frm.querySelector('[name="' + n + '"]');
+      if (el && el.offsetParent !== null && el._oblSello !== sello) marca(el);
+    });
+  }
+  // Los que ya se llenaron, se ocultaron o dejaron de aplicar pierden la marca
+  frm.querySelectorAll('.obl-vacio').forEach(function(el){
+    if (el._oblSello !== sello) el.classList.remove('obl-vacio');
+  });
+  var txt = faltan === 0 ? 'Campos obligatorios completos (' + total + ' de ' + total + ')'
+    : (faltan === 1 ? 'Falta 1' : 'Faltan ' + faltan) + ' de ' + total + ' campos obligatorios';
+  // Si lo que falta no tiene una casilla a la vista, se dice cual es.
+  if (faltan > 0 && !marcados && val) txt += ': ' + val.faltantes.join('; ');
+  var cont = document.getElementById('obl-cont');
+  if (cont && cont.textContent !== txt) cont.textContent = txt;
+  barra.classList.toggle('completo', faltan === 0);
+}
+function programarObligatorios() {
+  if (!document.getElementById('obl-barra')) return;
+  clearTimeout(_oblEspera);
+  _oblEspera = setTimeout(marcarObligatorios, 120);
+}
+function iniciarObligatorios() {
+  marcarObligatorios();
+  if (!_oblCiclo) _oblCiclo = setInterval(marcarObligatorios, 1500);
+}
+// Lleva al siguiente obligatorio vacio: el que sigue al campo en el que se esta
+// y, si ya no hay mas abajo, el primero del formulario.
+function irAObligatorio() {
+  var frm = document.getElementById('frm'); if (!frm) return;
+  marcarObligatorios();
+  var vacios = [].filter.call(frm.querySelectorAll('.obl-vacio'), function(el){ return el.offsetParent !== null; });
+  if (!vacios.length) return;
+  var ult = irAObligatorio._ultimo, dest = vacios[0];
+  if (ult && frm.contains(ult)) {
+    for (var i = 0; i < vacios.length; i++) {
+      if (vacios[i] !== ult && (ult.compareDocumentPosition(vacios[i]) & Node.DOCUMENT_POSITION_FOLLOWING)) { dest = vacios[i]; break; }
+    }
+  }
+  irAObligatorio._ultimo = dest;
+  dest.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  try { dest.focus({ preventScroll: true }); } catch (e) { dest.focus(); }
+}
+// En fase de captura: los cambios que hace la lectura de documentos no burbujean.
+['input', 'change', 'focusout', 'click'].forEach(function(ev){
+  document.addEventListener(ev, programarObligatorios, true);
+});
 
 // Estatus PEP en el formulario. Si se confirmo por coincidencia en listas,
 // solo el administrador lo puede cambiar; para los demas queda bloqueado.
@@ -10310,8 +10541,8 @@ function htmlBC(bc, idx, conFigura) {
     +fg('Pais de nacionalidad',null,true)+'<select class="sel" name="bc_'+idx+'_pais_nac2">'+optsPais(bc.pais_nac2||'Mexico')+'</select></div>'
     +fg('RFC',null,false)+fi('bc_'+idx+'_rfc',bc.rfc||'','','mono')
     +fg('CURP',null,false)+fi('bc_'+idx+'_curp',bc.curp||'','','mono')
-    +fg('Nombre de la identificacion',null,true)+'<select class="sel" name="bc_'+idx+'_tipo_id">'+oTiposId+'</select></div>'
-    +fg('Numero de identificacion',null,true)+fi('bc_'+idx+'_num_id',bc.num_id||'','')
+    +fg('Nombre de la identificacion',null,true)+fsTipoId('bc_'+idx+'_tipo_id',oTiposId)
+    +campoNumId('bc_'+idx+'_', bc.num_id, bc.tipo_id || LISTAS.tiposId[0])
     +fg('Autoridad que la emite',null,true)+'<select class="sel" name="bc_'+idx+'_autoridad_id">'+opts(LISTAS.autoridades,bc.autoridad_id||'')+'</select></div>'
     +fg('Porcentaje de participacion (%)',null,false)+fi('bc_'+idx+'_pct',bc.pct||'','0-100')
     +ftxt('Como ejerce el control (descripcion)','bc_'+idx+'_control',bc.control||'')
@@ -10471,6 +10702,11 @@ function recogerBCs() {
 // faltantes solo impiden guardar en estatus Activo.
 function validarCliente(frm, datos, tipo) {
   var bloq = [], faltan = [];
+  // Faltantes que no dependen de un asterisco (uno de dos datos, o un dato que
+  // solo aplica en ciertos casos): se anota tambien en que casillas se capturan,
+  // para que el formulario las resalte igual que a las demas.
+  var camposAparte = [];
+  function faltaAparte(msg, nombres) { faltan.push(msg); camposAparte.push.apply(camposAparte, nombres); }
   var esPF = (tipo === 'PF_MEX' || tipo === 'PF_EXT');
   var lenRFC = esPF ? 13 : 12;
 
@@ -10495,9 +10731,9 @@ function validarCliente(frm, datos, tipo) {
   // Anexos 4, 7 y 8: del representante legal (o de quien realiza el acto) y del
   // delegado fiduciario se recaba el RFC o la CURP; basta uno (3 dic 2026).
   if ((tipo === 'PM_MEX' || tipo === 'PM_SIMP') && !String(datos.rl_rfc || '').trim() && !String(datos.rl_curp || '').trim())
-    faltan.push(tipo === 'PM_SIMP' ? 'RFC o CURP del representante o funcionario' : 'RFC o CURP del representante legal');
+    faltaAparte(tipo === 'PM_SIMP' ? 'RFC o CURP del representante o funcionario' : 'RFC o CURP del representante legal', ['rl_rfc', 'rl_curp']);
   if (tipo === 'FIDEICOMISO' && !String(datos.df_rfc || '').trim() && !String(datos.df_curp || '').trim())
-    faltan.push('RFC o CURP del delegado fiduciario');
+    faltaAparte('RFC o CURP del delegado fiduciario', ['df_rfc', 'df_curp']);
 
   // Politica: no se aceptan clientes vinculados a jurisdicciones con llamado
   // del GAFI a aplicar contramedidas. Bloquea siempre, tambien como prospecto.
@@ -10515,17 +10751,17 @@ function validarCliente(frm, datos, tipo) {
   // preferente se le pide por que opera en Mexico. Falta para estatus Activo.
   var pr23 = perfilRiesgo(datos);
   if (datos.canal_operacion === 'INTERMEDIARIO' && !String(datos.canal_intermediario || '').trim())
-    faltan.push('Nombre del intermediario');
+    faltaAparte('Nombre del intermediario', ['canal_intermediario']);
   if (pr23.pepExt || pr23.vig || pr23.fiscal || pr23.relGeo) {
-    if (!datos.razon_opera_mx) faltan.push('Razon por la que celebra actos u operaciones en Mexico (art. 23 Bis 4)');
-    else if (datos.razon_opera_mx === 'OTRO' && !String(datos.razon_opera_mx_otro || '').trim()) faltan.push('Especificar la razon por la que opera en Mexico');
+    if (!datos.razon_opera_mx) faltaAparte('Razon por la que celebra actos u operaciones en Mexico (art. 23 Bis 4)', ['razon_opera_mx']);
+    else if (datos.razon_opera_mx === 'OTRO' && !String(datos.razon_opera_mx_otro || '').trim()) faltaAparte('Especificar la razon por la que opera en Mexico', ['razon_opera_mx_otro']);
   }
 
   // Articulo 23 Bis 3: periodo del cargo del PEP.
   if (datos.estatus_pep && datos.estatus_pep !== 'NO APLICA') {
     var fIniPep = fechaXML(datos.pep_fecha_inicio || ''), fFinPep = fechaXML(datos.pep_fecha_fin || '');
     if ((datos.estatus_pep === 'Inactivo' || datos.estatus_pep === 'Vencido') && !fFinPep)
-      faltan.push('Fecha de fin del cargo (el estatus PEP es ' + datos.estatus_pep + ')');
+      faltaAparte('Fecha de fin del cargo (el estatus PEP es ' + datos.estatus_pep + ')', ['pep_fecha_fin']);
     if (fIniPep && fIniPep > hoy().replace(/-/g, '')) bloq.push('La fecha de inicio del cargo no puede ser posterior a hoy');
     if (fIniPep && fFinPep && fFinPep < fIniPep) bloq.push('La fecha de fin del cargo no puede ser anterior a la de inicio');
   }
@@ -10535,7 +10771,7 @@ function validarCliente(frm, datos, tipo) {
   if (datos.es_arrendamiento === 'NO' && !String(datos.nombre_fraccionamiento || '').trim()) {
     var inpFr = frm.querySelector('[name="nombre_fraccionamiento"]');
     var selFr = inpFr ? inpFr.parentNode.querySelector('select') : null;
-    if (selFr && selFr.value === FRACC_OTRO) faltan.push('Descripcion del inmueble (Fraccionamiento: Otro)');
+    if (selFr && selFr.value === FRACC_OTRO) faltaAparte('Descripcion del inmueble (Fraccionamiento: Otro)', ['nombre_fraccionamiento']);
   }
 
   // El efectivo de una compraventa de inmueble no puede llegar a 8,025 UMA
@@ -10568,13 +10804,10 @@ function validarCliente(frm, datos, tipo) {
 
   // Campos obligatorios visibles (marcados con * en el formulario)
   var reqVis = 0, faltLoop = 0;
-  frm.querySelectorAll('.fg').forEach(function(w){
-    if (!w.querySelector('label .req')) return;      // no es obligatorio
-    if (w.offsetParent === null) return;              // sección oculta (p.ej. dueño beneficiario NO)
-    var el = w.querySelector('input.inp, select.sel, textarea.txa');
-    if (!el) return;
+  camposObligatorios(frm).forEach(function(o){
+    var w = o.w, el = o.el;
     reqVis++;
-    if (!(el.value || '').trim()) {
+    if (o.vacio) {
       var lbl = w.querySelector('label');
       // Los domicilios repetidos (dueno beneficiario, domicilio en Mexico)
       // llevan las mismas etiquetas: se antepone de cual se trata.
@@ -10586,7 +10819,7 @@ function validarCliente(frm, datos, tipo) {
 
   // reqTotal: los obligatorios visibles mas los faltantes que se revisan
   // aparte (razon para operar en Mexico, fin del cargo, inmueble "Otro").
-  return { bloqueantes: bloq, faltantes: faltan, reqTotal: reqVis + (faltan.length - faltLoop) };
+  return { bloqueantes: bloq, faltantes: faltan, reqTotal: reqVis + (faltan.length - faltLoop), camposAparte: camposAparte };
 }
 
 // ── RFC unico por entidad ─────────────────────────────────────────────────
@@ -10631,13 +10864,9 @@ function _msgDupRFC(rfc, c) {
     + 'Si el cliente va a operar con otra entidad, cambia a esa entidad para crear ahi su expediente.';
 }
 
-function submitCliente(tipo, idEx) {
-  // Bloquear creación en vista consolidada
-  if (!idEx && App.entidadActual && App.entidadActual.id === 'TODAS') {
-    toast('Selecciona una entidad específica para crear un expediente', 'e');
-    return;
-  }
-  var frm = document.getElementById('frm'); if(!frm) return;
+// Lo capturado en el formulario, tal como esta en pantalla. Lo usan el guardado
+// y el contador de obligatorios.
+function datosDelFormulario(frm, tipo) {
   var datos = {tipo: tipo};
   frm.querySelectorAll('[name]').forEach(function(el) {
     if (!/^(bc|fte|fsa)_\d+_/.test(el.name)) datos[el.name] = el.value;
@@ -10651,6 +10880,17 @@ function submitCliente(tipo, idEx) {
       datos[k + '_nombre'] = p0.nombre || ''; datos[k + '_rfc'] = p0.rfc || ''; datos[k + '_tipo'] = p0.tipo || '';
     });
   }
+  return datos;
+}
+
+function submitCliente(tipo, idEx) {
+  // Bloquear creación en vista consolidada
+  if (!idEx && App.entidadActual && App.entidadActual.id === 'TODAS') {
+    toast('Selecciona una entidad específica para crear un expediente', 'e');
+    return;
+  }
+  var frm = document.getElementById('frm'); if(!frm) return;
+  var datos = datosDelFormulario(frm, tipo);
 
   // ── Normalizar a MAYÚSCULAS los campos de texto (no selects, no correos) ──
   function esCorreo(k){ k=(k||'').toLowerCase(); return k.indexOf('email')>=0 || k.indexOf('correo')>=0; }
@@ -11163,8 +11403,10 @@ function renderDatosGenerales(c) {
           : '')
       +fcHtml('Fecha de nacimiento',c.fecha_nac)
       +fcHtml('Pais de nacimiento',c.pais_nac)+fcHtml('Pais de nacionalidad',c.pais_nac2)
-      +fcHtml('Nombre de la identificacion',c.tipo_id)+fcHtml('No. identificacion',c.num_id)
-      +((c.ine_cic || c.ine_id_ciudadano) ? fcHtml('CIC (INE)',c.ine_cic)+fcHtml('Identificador del ciudadano (INE)',c.ine_id_ciudadano) : '')
+      +fcHtml('Nombre de la identificacion',c.tipo_id)+fcHtml(lblNumId(c.tipo_id,true),c.num_id)
+      // Expedientes anteriores al 3 dic 2026: el CIC venia en su propia casilla
+      +((c.ine_cic && c.ine_cic !== c.num_id) ? fcHtml('CIC (INE)',c.ine_cic) : '')
+      +(c.ine_id_ciudadano ? fcHtml('Identificador del ciudadano (INE)',c.ine_id_ciudadano) : '')
       +fcHtml('Autoridad que la emite',c.autoridad_id)
       +fcHtml('Telefono',c.telefono)+fcHtml('Correo electronico',c.email)
       +fcHtml('Actividad economica',actPFLabel(c.actividad_pf)||c.actividad)+fcHtml('Estatus PEP',c.estatus_pep)
@@ -11175,7 +11417,7 @@ function renderDatosGenerales(c) {
       fcHtml('Nombre completo',[c.nombre,c.ap_pat,c.ap_mat].filter(Boolean).join(' '))
       +fcHtml('Fecha de nacimiento',c.fecha_nac)+fcHtml('Pais de nacimiento',c.pais_nac)
       +fcHtml('Pais de nacionalidad',c.pais_nac2)+fcHtml('Nombre de la identificacion',c.tipo_id)
-      +fcHtml('No. identificacion',c.num_id)
+      +fcHtml(lblNumId(c.tipo_id,true),c.num_id)
       +fcHtml('Autoridad que la emite',c.autoridad_id)+fcHtml('Condicion migratoria',c.condicion_migratoria)
       +fcHtml('No. forma migratoria',c.num_forma_migratoria)+fcHtml('Telefono',c.telefono)
       +fcHtml('Correo electronico',c.email)+fcHtml('Actividad economica',actPFLabel(c.actividad_pf)||c.actividad)
@@ -11187,7 +11429,7 @@ function renderDatosGenerales(c) {
       +fcHtml('Fecha de constitucion',c.fecha_const)+fcHtml('Pais de nacionalidad',c.pais_nac)
       +fcHtml('Giro mercantil',giroPMLabel(c.actividad_scian)||c.actividad)+fcHtml('Organizacion sin fines de lucro',c.es_osfl==='SI'?'SI':'NO')+fcHtml('Telefono',c.telefono)
       +fcHtml('Correo electronico',c.email)+fcHtml('Nombre de la identificacion',c.tipo_id)
-      +fcHtml('No. identificacion',c.num_id)+fcHtml('Autoridad',c.autoridad_id)
+      +fcHtml(lblNumId(c.tipo_id,true),c.num_id)+fcHtml('Autoridad',c.autoridad_id)
       +fcHtml('Estatus PEP',c.estatus_pep)
       +fichaCargoPEP(c));
   } else if (c.tipo==='PM_SIMP') {
@@ -11356,8 +11598,8 @@ function ineBtnHtml(c){
   var contenido;
   if (!esINE) {
     contenido = '<span style="font-size:12px;color:var(--tx3)">Aplica cuando la identificacion es la credencial para votar.</span>';
-  } else if (!(c.ine_cic && c.ine_id_ciudadano)) {
-    contenido = '<span style="font-size:12px;color:var(--tx3)">Captura el CIC y el Identificador del ciudadano (reverso) en el expediente, o sube el reverso de la credencial para leerlos por OCR.</span>';
+  } else if (!(cicDe(c) && c.ine_id_ciudadano)) {
+    contenido = '<span style="font-size:12px;color:var(--tx3)">Captura en el expediente el numero de identificacion (CIC, 9 digitos) y el Identificador del ciudadano, ambos del reverso, o sube el reverso de la credencial para leerlos por OCR.</span>';
   } else {
     contenido = '<button class="btn btn-sm" onclick="ineIniciar()">&#128269; '+(c.ine_verificada?'Volver a verificar':'Verificar vigencia en el INE')+'</button>';
     if (c.ine_verificada) {
@@ -11375,7 +11617,7 @@ function ineBtnHtml(c){
 function ineIniciar(){
   var c = App.clienteActual;
   if (!c) { toast('Cliente no cargado','e'); return; }
-  if (!(c.ine_cic && c.ine_id_ciudadano)) { toast('Faltan el CIC o el Identificador del ciudadano','e'); return; }
+  if (!(cicDe(c) && c.ine_id_ciudadano)) { toast('Faltan el CIC o el Identificador del ciudadano','e'); return; }
   ineModal('inicio');
 }
 
@@ -11388,7 +11630,7 @@ function ineCopiar(txt, btn){
 // Al aceptar: copiar el CIC y abrir el INE (ambos dentro del gesto del clic)
 function ineAbrir(){
   var c = App.clienteActual; if (!c) return;
-  ineCopiar(c.ine_cic);
+  ineCopiar(cicDe(c));
   window.open(INE_URL_VIGENCIA,'_blank','noopener');
   ineModal('captura');
 }
@@ -11400,7 +11642,7 @@ function ineModal(fase){
   var soporta = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   var alt = soporta ? '' : '<div class="alerta-banner" style="background:#fff4e5;border:1px solid #c98a12;color:#7a5200;margin-top:10px">Tu navegador no soporta captura de pantalla automatica. Toma una captura manual y subela desde el boton "Subir" de la Identificacion oficial vigente.</div>';
   var datos = '<div style="display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;margin:10px 0;font-size:13px">'
-    +'<span style="color:var(--tx3)">CIC</span><span style="font-family:monospace;font-size:15px;letter-spacing:1px">'+capEsc(c.ine_cic||'')+'</span><button class="btn btn-xs" onclick="ineCopiar(\''+capEsc(c.ine_cic||'')+'\',this)">Copiar</button>'
+    +'<span style="color:var(--tx3)">CIC</span><span style="font-family:monospace;font-size:15px;letter-spacing:1px">'+capEsc(cicDe(c))+'</span><button class="btn btn-xs" onclick="ineCopiar(\''+capEsc(cicDe(c))+'\',this)">Copiar</button>'
     +'<span style="color:var(--tx3)">Identificador del ciudadano</span><span style="font-family:monospace;font-size:15px;letter-spacing:1px">'+capEsc(c.ine_id_ciudadano||'')+'</span><button class="btn btn-xs" onclick="ineCopiar(\''+capEsc(c.ine_id_ciudadano||'')+'\',this)">Copiar</button>'
     +'</div>';
   var pasos = '<ol style="font-size:13px;color:var(--tx2);line-height:1.7;padding-left:20px;margin:8px 0">'
@@ -11470,7 +11712,7 @@ function ineSubir(blob, resultado){
   var c = App.clienteActual; if (!c) { toast('Cliente no cargado','e'); return; }
   toast('Subiendo constancia de vigencia INE...','i');
   var fecha = hoy();
-  var cic = String(c.ine_cic||'').replace(/[^0-9]/g,'');
+  var cic = cicDe(c).replace(/[^0-9]/g,'');
   var nom = (nombreClienteDatos(c)||'').replace(/[^a-zA-Z0-9_\-]/g,'_').substring(0,40);
   var carpeta = 'PLD_Documentos/'+nStr(c.num_cliente)+'_'+nom;
   // El prefijo debe coincidir con la fila "Identificacion oficial vigente" (archivosDoc usa indexOf)
@@ -11514,7 +11756,7 @@ function renderRL(c) {
     fcHtml('Nombre completo',[c.rl_nombre,c.rl_ap_pat,c.rl_ap_mat].filter(Boolean).join(' '))
     +fcHtml('Fecha de nacimiento',c.rl_fecha_nac)+fcHtml('Pais de nacimiento',c.rl_pais_nac)
     +fcHtml('Pais de nacionalidad',c.rl_pais_nac2)+fcHtml('RFC',c.rl_rfc)+fcHtml('CURP',c.rl_curp)
-    +fcHtml('Nombre de la identificacion',c.rl_tipo_id)+fcHtml('No. identificacion',c.rl_num_id)
+    +fcHtml('Nombre de la identificacion',c.rl_tipo_id)+fcHtml(lblNumId(c.rl_tipo_id,true),c.rl_num_id)
     +fcHtml('Autoridad que la emite',c.rl_autoridad_id)
     +fcHtml('Telefono',c.rl_telefono));
 }
@@ -11549,7 +11791,7 @@ function renderBCS(bcs) {
         fcHtml('Nombre completo',[bc.nombre,bc.ap_pat,bc.ap_mat].filter(Boolean).join(' '))
         +fcHtml('Fecha de nacimiento',bc.fecha_nac)+fcHtml('Pais de nacimiento',bc.pais_nac)
         +fcHtml('Pais de nacionalidad',bc.pais_nac2)+fcHtml('RFC',bc.rfc)+fcHtml('CURP',bc.curp)
-        +fcHtml('Nombre de la identificacion',bc.tipo_id)+fcHtml('No. identificacion',bc.num_id)
+        +fcHtml('Nombre de la identificacion',bc.tipo_id)+fcHtml(lblNumId(bc.tipo_id,true),bc.num_id)
         +fcHtml('Autoridad',bc.autoridad_id)
         +fcHtml('% participacion',bc.pct?bc.pct+'%':'')
         +(bc.figura ? fcHtml('Figura que ejerce el control', capEsc(bc.figura + (bc.figura_parte ? ': ' + bc.figura_parte : ''))) : '')
@@ -11579,7 +11821,7 @@ function renderDF(c) {
     fcHtml('Nombre completo',[c.df_nombre,c.df_ap_pat,c.df_ap_mat].filter(Boolean).join(' '))
     +fcHtml('Fecha de nacimiento',c.df_fecha_nac)+fcHtml('Pais de nacimiento',c.df_pais_nac)
     +fcHtml('Pais de nacionalidad',c.df_pais_nac2)+fcHtml('RFC',c.df_rfc)+fcHtml('CURP',c.df_curp)
-    +fcHtml('Nombre de la identificacion',c.df_tipo_id)+fcHtml('No. identificacion',c.df_num_id)
+    +fcHtml('Nombre de la identificacion',c.df_tipo_id)+fcHtml(lblNumId(c.df_tipo_id,true),c.df_num_id)
     +fcHtml('Autoridad que la emite',c.df_autoridad_id)
     +fcHtml('Telefono',c.df_telefono));
 }
@@ -11734,7 +11976,7 @@ function renderDuenBen(c) {
         fcHtml('Nombre completo',[c.db_nombre,c.db_ap_pat,c.db_ap_mat].filter(Boolean).join(' '))
         +fcHtml('Fecha de nacimiento',c.db_fecha_nac)+fcHtml('Pais de nacimiento',c.db_pais_nac)
         +fcHtml('Pais de nacionalidad',c.db_pais_nac2)+fcHtml('RFC',c.db_rfc)+fcHtml('CURP',c.db_curp)
-        +fcHtml('Nombre de la identificacion',c.db_tipo_id)+fcHtml('No. identificacion',c.db_num_id)
+        +fcHtml('Nombre de la identificacion',c.db_tipo_id)+fcHtml(lblNumId(c.db_tipo_id,true),c.db_num_id)
         +fcHtml('Autoridad',c.db_autoridad_id)
         +fcHtml('Telefono',c.db_telefono)+fcHtml('Correo',c.db_email)
         +fcHtml('Actividad economica',actPFLabel(c.db_actividad)||c.db_actividad)
