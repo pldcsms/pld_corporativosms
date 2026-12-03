@@ -336,7 +336,7 @@ body.cam-abierta{overflow:hidden}
    apariencia de la barra superior (alternarApariencia; se recuerda por navegador).
    Sin ese atributo la aplicacion se ve exactamente como siempre.
    Para retirarla: borrar de aqui al final de la hoja de estilos. */
-.nav-ico,.kpis,.tb-txt{display:none}
+.nav-ico,.kpis,.tb-txt,.ficha-etapas,.ficha-lat{display:none}
 .tb-btn{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff;padding:4px 10px;border-radius:6px;font-size:12px;line-height:1.4;cursor:pointer;font-family:var(--f)}
 @media(max-width:768px){#btn-ui{display:none}}
 
@@ -388,7 +388,41 @@ html[data-ui="nueva"] .kpi-az{background-color:var(--az)}
 html[data-ui="nueva"] .kpi-rj{background-color:#b3261e}
 html[data-ui="nueva"] .kpi-am{background-color:#b85c0a}
 html[data-ui="nueva"] .kpi-vd{background-color:#0e7a5f}
+html[data-ui="nueva"] .kpi-mo{background-color:#4a3fa3}
+html[data-ui="nueva"] .kpi-gr{background-color:#566173}
 @media(max-width:900px){html[data-ui="nueva"] .kpis{grid-template-columns:1fr 1fr;gap:8px}}
+/* Ficha del cliente: pestanas unidas a su tarjeta */
+html[data-ui="nueva"] .ficha-tabs{background:#fff;border:1px solid var(--brd);border-radius:var(--rl) var(--rl) 0 0;padding:2px 8px 0}
+html[data-ui="nueva"] .ficha-tabs + .card{border-top:0}
+html[data-ui="nueva"] .ficha-kpis .kpi{padding:13px 15px}
+html[data-ui="nueva"] .ficha-kpis .kpi-v{font-size:28px}
+html[data-ui="nueva"] .ficha-kpis .kpi-s{white-space:normal}
+html[data-ui="nueva"] .phdr{gap:16px}
+html[data-ui="nueva"] .phdr > div:first-child{min-width:0}
+html[data-ui="nueva"] .phdr .btn{white-space:nowrap}
+@media(max-width:768px){html[data-ui="nueva"] .ficha-kpis{display:none}}
+/* Columna de resumen de la ficha (solo existe a la vista en escritorio) */
+.fl-card .card-b{padding:16px}
+.fl-t{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);margin-bottom:10px}
+.fl-nivel{font-size:24px;font-weight:600;letter-spacing:-.02em}
+.fl-Alto{color:var(--rj)}.fl-Medio{color:var(--am)}.fl-Bajo{color:var(--vd)}
+.fl-mod{font-size:11.5px;color:var(--tx3);margin-left:8px}
+.fl-nota{font-size:12px;color:var(--tx2);margin-top:6px}
+.fl-bar-l{display:flex;justify-content:space-between;font-size:11.5px;color:var(--tx2);margin:10px 0 5px}
+.fl-bar{position:relative;height:6px;border-radius:3px;background:#e6e9f0}
+.fl-bar i{display:block;height:6px;border-radius:3px}
+.fl-bar s{position:absolute;top:-3px;width:1px;height:12px;background:rgba(17,28,45,.35)}
+.fl-filas{margin-top:12px}
+.fl-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--brd);font-size:12.5px}
+.fl-row span:first-child{color:var(--tx3);flex-shrink:0}
+.fl-row span:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
+.fl-pers{display:flex;align-items:center;gap:12px}
+.fl-av{width:44px;height:44px;border-radius:50%;background:var(--az3);color:var(--az);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;flex-shrink:0}
+.fl-nom{font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.fl-sub{font-size:11.5px;color:var(--tx3);margin-top:2px}
+.fl-pend{display:flex;gap:9px;font-size:12.5px;line-height:1.45;padding:7px 0;border-top:1px solid var(--brd)}
+.fl-pend::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--am);margin-top:6px;flex-shrink:0}
+.fl-pend.rj::before{background:var(--rj)}.fl-pend.ok::before{background:var(--vd)}
 /* Armazon y espaciados: solo en escritorio. El telefono conserva su acomodo de siempre. */
 @media(min-width:769px){
   html[data-ui="nueva"]{--th:56px;--sw:200px}
@@ -422,6 +456,22 @@ html[data-ui="nueva"] .kpi-vd{background-color:#0e7a5f}
   html[data-ui="nueva"] td{padding:11px 14px}
   html[data-ui="nueva"] .btn{border-radius:8px}
   html[data-ui="nueva"] .mo{border-radius:14px}
+  /* Ficha del cliente: barra de etapas y columna de resumen */
+  html[data-ui="nueva"] .ficha-etapas{display:flex;gap:3px;margin:0 0 16px}
+  html[data-ui="nueva"] .ficha-etapa{flex:1;min-width:0;padding:8px 14px 8px 26px;font-size:12px;font-weight:600;color:var(--tx3);background:#e3e7ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%)}
+  html[data-ui="nueva"] .ficha-etapa:first-child{padding-left:16px;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%)}
+  html[data-ui="nueva"] .ficha-etapa:last-child{clip-path:polygon(0 0,100% 0,100% 100%,0 100%,12px 50%)}
+  html[data-ui="nueva"] .ficha-etapa.hecha{background:var(--az3);color:var(--az)}
+  html[data-ui="nueva"] .ficha-etapa.hecha::before{content:"\2713\00a0"}
+  html[data-ui="nueva"] .ficha-etapa.actual{background:var(--az);color:#fff}
+  html[data-ui="nueva"] .ficha-etapa.ok{background:var(--vd);color:#fff}
+  html[data-ui="nueva"] .ficha-etapa.fin{background:var(--rj);color:#fff}
+  html[data-ui="nueva"] .ficha-lat{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:2px}
+  html[data-ui="nueva"] .ficha-lat .card{margin-bottom:0}
+}
+@media(min-width:1180px){
+  html[data-ui="nueva"] .ficha-cuerpo{display:grid;grid-template-columns:284px minmax(0,1fr);gap:16px;align-items:start}
+  html[data-ui="nueva"] .ficha-lat{display:flex;flex-direction:column;gap:14px;position:sticky;top:0}
 }
 </style>
 </head>
@@ -10882,6 +10932,98 @@ function abrirFicha(id) {
   renderFicha(c);
 }
 
+// ── Ficha, apariencia nueva: barra de etapas, columna de resumen e indicadores ──
+// Se generan siempre, pero estan ocultos en la apariencia clasica y en telefono
+// (.ficha-etapas, .ficha-lat, .kpis). No consultan nada: salen del expediente ya cargado.
+// Etapas del expediente segun el guardado (guardarCliente): el cotejo diferido del
+// telefono lo deja "pendiente de screening"; la aprobacion solo se dispara con datos
+// completos; Activo cierra el ciclo. Bloqueado, Baja y Rechazado sustituyen la ultima.
+function fichaEtapasHtml(c) {
+  var fin = (c.estatus === 'Bloqueado' || c.bloqueo_scr) ? 'Bloqueado' : c.estatus === 'Baja' ? 'Baja' : c.aprobacion === 'Rechazado' ? 'Rechazado' : '';
+  var act = c.estatus === 'Activo' ? 4 : c.aprobacion === 'Pendiente' ? 3 : c.scr_pendiente ? 1 : 2;
+  var noms = ['Alta', 'Screening', 'Integracion', 'Validacion', fin || 'Activo'];
+  return '<div class="ficha-etapas">' + noms.map(function(n, i){
+    var cls = fin ? (i === 4 ? 'fin' : '') : (i < act ? 'hecha' : i === act ? (i === 4 ? 'ok' : 'actual') : '');
+    return '<div class="ficha-etapa ' + cls + '">' + n + '</div>';
+  }).join('') + '</div>';
+}
+function fichaDiasDesde(f) {
+  var s = String(f || '').substring(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  var d = new Date(s + 'T12:00:00'), h = new Date(hoy() + 'T12:00:00');
+  return isNaN(d.getTime()) ? null : Math.max(0, Math.round((h - d) / 86400000));
+}
+function fichaBarra(etiqueta, p) {
+  var uA = CFG_EBR.umbral_alto || 70, uM = CFG_EBR.umbral_medio || 40;
+  var v = Math.max(0, Math.min(100, Math.round(Number(p) || 0)));
+  var col = v >= uA ? 'var(--rj)' : v >= uM ? 'var(--am)' : 'var(--vd)';
+  return '<div class="fl-bar-l"><span>' + etiqueta + '</span><b>' + v + '</b></div>'
+    + '<div class="fl-bar"><i style="width:' + v + '%;background:' + col + '"></i><s style="left:' + uM + '%"></s><s style="left:' + uA + '%"></s></div>';
+}
+function fichaFila(l, v) { return v ? '<div class="fl-row"><span>' + l + '</span><span>' + v + '</span></div>' : ''; }
+function fichaTextoDDR(c) {
+  var e = estadoDDR(c);
+  if (!e.aplica) return '';
+  return e.estado === 'completa' ? 'Completa, vigente hasta ' + capEsc(e.vigencia)
+    : (e.estado === 'vencida' ? 'Vencida' : 'Pendiente') + ', limite ' + capEsc(e.limite) + (e.plazoVencido ? ' (plazo vencido)' : '');
+}
+function fichaLateralHtml(c) {
+  var nom = nombreCliente(c), pal = String(nom || '').split(/\s+/).filter(Boolean);
+  var ini = ((pal[0] || '?').charAt(0) + (pal[1] ? pal[1].charAt(0) : '')).toUpperCase();
+  var conPuntos = c.riesgo_modelo !== 'reglas' && c.puntaje_ebr_cliente !== undefined && c.puntaje_ebr_cliente !== '';
+  var reglas = Array.isArray(c.riesgo_reglas) ? c.riesgo_reglas.length : 0;
+  var riesgo = '<div class="card fl-card"><div class="card-b"><div class="fl-t">Nivel de riesgo</div>'
+    + '<div><span class="fl-nivel fl-' + capEsc(c.riesgo || '') + '">' + capEsc(c.riesgo || '-') + '</span>'
+    + '<span class="fl-mod">' + (c.riesgo_modelo === 'reglas' ? 'Modelo por reglas' : 'Modelo por puntos') + '</span></div>'
+    + (c.riesgo_modelo === 'reglas'
+        ? '<div class="fl-nota">' + reglas + (reglas === 1 ? ' regla cumplida' : ' reglas cumplidas') + ', ' + (Number(c.riesgo_agravantes) || 0) + ' agravante(s).</div>'
+        : conPuntos ? fichaBarra('Cliente', c.puntaje_ebr_cliente) + fichaBarra('Operacion', c.puntaje_ebr_tx)
+        : '<div class="fl-nota">Puntaje EBR: ' + capEsc(c.puntaje_ebr || 0) + ' pts</div>')
+    + '<div class="fl-filas">'
+    + fichaFila('Ultima revaloracion', c.fecha_ult_revaluacion ? capEsc(String(c.fecha_ult_revaluacion).substring(0, 10)) : 'Sin revalorar')
+    + fichaFila('Diligencia reforzada', fichaTextoDDR(c))
+    + fichaFila('Estatus PEP', capEsc(c.estatus_pep || ''))
+    + '</div></div></div>';
+  var exp = '<div class="card fl-card"><div class="card-b"><div class="fl-t">Expediente</div>'
+    + '<div class="fl-pers"><div class="fl-av">' + capEsc(ini) + '</div><div style="min-width:0"><div class="fl-nom">' + capEsc(nom) + '</div>'
+    + '<div class="fl-sub">' + capEsc(labelTipo(c.tipo)) + '</div></div></div>'
+    + '<div class="fl-filas">'
+    + fichaFila('No. de cliente', '#' + capEsc(nStr(c.num_cliente)))
+    + fichaFila('RFC', capEsc(c.rfc || ''))
+    + fichaFila('CURP', capEsc(c.curp || ''))
+    + fichaFila('Telefono', capEsc(c.telefono || ''))
+    + fichaFila('Correo', capEsc(c.email || ''))
+    + fichaFila('Entidad', capEsc(c.entidad_nombre || c.entidad_id || ''))
+    + fichaFila('Asesor', capEsc(c.asesor_nombre || ''))
+    + fichaFila('Alta', capEsc(String(c.fecha_alta || '').substring(0, 10)))
+    + '</div></div></div>';
+  var p = [], ddr = estadoDDR(c);
+  if (c.bloqueo_scr) p.push(['rj', 'Bloqueado por lista de sanciones: solo el administrador lo desbloquea.']);
+  if (c.scr_pendiente) p.push(['', 'Cotejo contra listas pendiente' + (c.scr_pendiente.desde ? ' (capturado en telefono el ' + capEsc(c.scr_pendiente.desde) + ')' : '') + '.']);
+  if (c.aprobacion === 'Pendiente') p.push(['', 'En validacion' + (c.motivo_aprobacion ? ': ' + capEsc(c.motivo_aprobacion) : ', pendiente de aprobacion.')]);
+  if (ddr.aplica && ddr.estado !== 'completa') p.push([ddr.plazoVencido ? 'rj' : '', 'Debida diligencia reforzada: ' + fichaTextoDDR(c).toLowerCase() + '.']);
+  if (c.estatus === 'Prospecto' && !c.scr_pendiente && c.aprobacion !== 'Pendiente') p.push(['', 'Expediente en integracion (prospecto).']);
+  if (!p.length) p.push(['ok', 'Sin pendientes en el expediente.']);
+  var pend = '<div class="card fl-card"><div class="card-b"><div class="fl-t">Pendientes</div>'
+    + p.map(function(x){ return '<div class="fl-pend ' + x[0] + '">' + x[1] + '</div>'; }).join('') + '</div></div>';
+  return '<div class="ficha-lat">' + riesgo + exp + pend + '</div>';
+}
+function fichaKpisHtml(c) {
+  var dAlta = fichaDiasDesde(c.fecha_alta), dRev = fichaDiasDesde(c.fecha_ult_revaluacion);
+  var arr = c.es_arrendamiento === 'SI';
+  var lista = arr ? c.contratos_arr : c.inmuebles_cv, n = Array.isArray(lista) ? lista.length : 0;
+  var colR = c.riesgo === 'Alto' ? 'rj' : c.riesgo === 'Medio' ? 'am' : 'vd';
+  var notaR = c.riesgo_modelo === 'reglas' ? 'Modelo por reglas'
+    : (c.puntaje_ebr_cliente !== undefined && c.puntaje_ebr_cliente !== '') ? 'Cliente ' + c.puntaje_ebr_cliente + ', operacion ' + (c.puntaje_ebr_tx || 0)
+    : 'EBR: ' + (c.puntaje_ebr || 0) + ' pts';
+  return '<div class="kpis ficha-kpis">'
+    + dashKpi('az', 'Antiguedad', dAlta === null ? '-' : dAlta, c.fecha_alta ? 'Dias desde el alta, ' + capEsc(String(c.fecha_alta).substring(0, 10)) : 'Sin fecha de alta', '')
+    + dashKpi(colR, 'Nivel de riesgo', capEsc(c.riesgo || '-'), capEsc(notaR), '')
+    + dashKpi('mo', arr ? 'Contratos' : 'Inmuebles', n, arr ? 'De arrendamiento' : 'De compraventa', '')
+    + dashKpi('gr', 'Ultima revaloracion', dRev === null ? '-' : dRev, c.fecha_ult_revaluacion ? 'Dias desde el ' + capEsc(String(c.fecha_ult_revaluacion).substring(0, 10)) : 'Sin revalorar', '')
+    + '</div>';
+}
+
 function renderFicha(c) {
   var nom = nombreCliente(c);
   var html = '<div class="phdr"><div>'
@@ -10927,7 +11069,9 @@ function renderFicha(c) {
     +'<button class="btn" style="color:var(--rj);border-color:var(--rj)" title="Sospecha, hechos o indicios: aviso dentro de 24 horas" onclick="nuevoAviso24hForm(\''+c.id+'\')">Aviso de 24 horas</button>'
     +'<button class="btn" onclick="pgClientes()">Volver</button>'
     +'</div></div>'
-    +'<div style="display:flex;border-bottom:1px solid var(--brd);flex-wrap:wrap">'
+    +fichaEtapasHtml(c)
+    +'<div class="ficha-cuerpo">'+fichaLateralHtml(c)+'<div class="ficha-pri">'
+    +'<div class="ficha-tabs" style="display:flex;border-bottom:1px solid var(--brd);flex-wrap:wrap">'
     +'<div class="ftab on" onclick="fichaTab(this,\'fd-datos\')">Datos generales</div>'
     +'<div class="ftab" onclick="fichaTab(this,\'fd-dom\')">Domicilio</div>'
     +(c.tipo==='PM_MEX'?'<div class="ftab" onclick="fichaTab(this,\'fd-rl\')">Representante legal</div><div class="ftab" onclick="fichaTab(this,\'fd-bcs\')">Beneficiarios</div>':'')
@@ -10944,7 +11088,7 @@ function renderFicha(c) {
     +((estadoDDR(c).aplica || c.ddr) ? '<div class="ftab" onclick="fichaTab(this,\'fd-ddr\');renderDDR()">Debida diligencia reforzada</div>' : '')
     +'</div>'
     +'<div class="card" style="border-radius:0 0 var(--rl) var(--rl)">'
-    +'<div id="fd-datos" class="card-b">'+renderDatosGenerales(c)+'</div>'
+    +'<div id="fd-datos" class="card-b">'+fichaKpisHtml(c)+renderDatosGenerales(c)+'</div>'
     +'<div id="fd-dom" class="card-b" style="display:none">'+renderDomicilio(c,'')+'</div>'
     +'<div id="fd-rl" class="card-b" style="display:none">'+renderRL(c)+'</div>'
     +'<div id="fd-bcs" class="card-b" style="display:none">'+renderBCS(c.beneficiarios||[])+'</div>'
@@ -10961,7 +11105,8 @@ function renderFicha(c) {
     +'<div id="fd-hist" class="card-b" style="display:none"></div>'
     +'<div id="fd-bit" class="card-b" style="display:none"></div>'
     +'<div id="fd-ddr" class="card-b" style="display:none"></div>'
-    +'</div>';
+    +'</div>'
+    +'</div></div>';
   setMain(html);
 }
 
