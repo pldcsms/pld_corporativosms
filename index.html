@@ -1561,17 +1561,21 @@ var DOCS_OBL = {
   PM_MEX:    ['Acta constitutiva (testimonio o copia certificada)','Cedula de Identificacion Fiscal (SAT)',
                'Comprobante de domicilio (max 3 meses)','Poder notarial del representante legal',
                'Identificacion del representante legal','Constancia de Beneficiario Controlador',
-               'Formato de Conocimiento del Cliente'],
+               'Formulario de Beneficiario Controlador y PEP','Formato de Conocimiento del Cliente'],
   PM_SIMP:   [], // entidad regulada — sin documentos obligatorios
   // Fideicomiso: la constancia de beneficiario controlador siempre es
   // obligatoria (3 dic 2026).
   FIDEICOMISO:['Testimonio o acta constitutiva del fideicomiso','Cedula de Identificacion Fiscal del fideicomiso',
                'Identificacion del delegado fiduciario','Constancia de Beneficiario Controlador',
-               'Formato de Conocimiento del Cliente']
+               'Formulario de Beneficiario Controlador y PEP','Formato de Conocimiento del Cliente']
 };
 // Docs condicionalmente obligatorios: clave=nombre del doc, valor=función(cliente)→bool
 var DOCS_OBL_COND = {
   'Constancia declaracion de Dueno Beneficiario': function(c){ return c.tiene_dueno_ben === 'SI'; },
+  // Formulario de beneficiario controlador y PEP (4 dic 2026): en persona
+  // fisica solo cuando declara dueño beneficiario; en persona moral y
+  // fideicomiso siempre (DOCS_OBL).
+  'Formulario de Beneficiario Controlador y PEP': function(c){ return (c.tipo === 'PF_MEX' || c.tipo === 'PF_EXT') && c.tiene_dueno_ben === 'SI'; },
   // Solo con riesgo Medio o Alto, en todos los tipos (decision del 3 dic 2026).
   // Con riesgo Bajo queda como complementario.
   'Cuestionario Ampliado PLD': function(c){ return c.riesgo === 'Medio' || c.riesgo === 'Alto'; }
@@ -1579,6 +1583,7 @@ var DOCS_OBL_COND = {
 // Etiqueta de la pestana Documentos para los condicionales que ya aplican.
 var DOCS_OBL_COND_ETQ = {
   'Constancia declaracion de Dueno Beneficiario': function(){ return 'Obligatorio: declara dueño beneficiario'; },
+  'Formulario de Beneficiario Controlador y PEP': function(){ return 'Obligatorio: declara dueño beneficiario'; },
   'Cuestionario Ampliado PLD': function(c){ return 'Obligatorio por riesgo ' + c.riesgo; }
 };
 
@@ -1621,21 +1626,24 @@ var _asesoresConfigId = null;
 var DOCS = {
   PF_MEX:    ['Identificacion oficial vigente','Constancia CURP','Constancia de Situacion Fiscal (RFC)',
                'Comprobante de domicilio (max 3 meses)','Formato de Conocimiento del Cliente',
-               'Constancia declaracion de Dueno Beneficiario','Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
+               'Constancia declaracion de Dueno Beneficiario','Formulario de Beneficiario Controlador y PEP',
+               'Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
   PF_EXT:    ['Pasaporte vigente o documento migratorio INM','Documento migratorio (forma migratoria)',
                'Comprobante de domicilio','Formato de Conocimiento del Cliente',
-               'Constancia declaracion de Dueno Beneficiario','Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
+               'Constancia declaracion de Dueno Beneficiario','Formulario de Beneficiario Controlador y PEP',
+               'Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
   PM_MEX:    ['Acta constitutiva (testimonio o copia certificada)','Cedula de Identificacion Fiscal (SAT)',
                'Comprobante de domicilio (max 3 meses)','Poder notarial del representante legal',
                'Identificacion del representante legal','Constancia declaracion de Dueno Beneficiario',
-               'Constancia de Beneficiario Controlador','Formato de Conocimiento del Cliente',
-               'Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
+               'Constancia de Beneficiario Controlador','Formulario de Beneficiario Controlador y PEP',
+               'Formato de Conocimiento del Cliente','Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
   PM_SIMP:   ['Documento que acredite existencia legal','Cedula de Identificacion Fiscal (SAT)',
                'Comprobante de domicilio','Identificacion del representante / funcionario',
                'Formato de Conocimiento del Cliente','Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte'],
   FIDEICOMISO:['Testimonio o acta constitutiva del fideicomiso','Cedula de Identificacion Fiscal del fideicomiso',
                'Poder del delegado fiduciario (si no esta en acta)','Identificacion del delegado fiduciario',
-               'Constancia de Beneficiario Controlador','Constancia declaracion de Dueno Beneficiario',
+               'Constancia de Beneficiario Controlador','Formulario de Beneficiario Controlador y PEP',
+               'Constancia declaracion de Dueno Beneficiario',
                'Formato de Conocimiento del Cliente','Cuestionario Ampliado PLD','Avisos y acuses','Otros documentos soporte']
 };
 
@@ -12410,7 +12418,9 @@ function renderDocs() {
       var files = archivosDoc(td);
       var tiene = files.length > 0;
       var esObl = obligatorios.indexOf(td) >= 0;
-      var esCond = !!DOCS_OBL_COND[td];
+      // Condicional solo si el tipo no lo pide siempre (el formulario de
+      // beneficiario controlador es fijo en persona moral y fideicomiso).
+      var esCond = !!DOCS_OBL_COND[td] && (DOCS_OBL[c.tipo] || []).indexOf(td) < 0;
       var tagObl = esObl
         ? (esCond
             ? '<span style="font-size:10px;padding:2px 7px;border-radius:20px;background:var(--am3);color:var(--am);font-weight:600;margin-left:6px">'+(DOCS_OBL_COND_ETQ[td] ? DOCS_OBL_COND_ETQ[td](c) : 'Obligatorio si aplica')+'</span>'
@@ -12444,7 +12454,9 @@ function renderDocs() {
         // Debajo de la identificacion: vigencia de la credencial en el INE (solo PF Mexicana)
         + ((td==='Identificacion oficial vigente' && c.tipo==='PF_MEX') ? ineBtnHtml(c) : '')
         // Debajo del formato de conocimiento: generarlo con los datos del expediente
-        + (td===FCC_TIPO_DOC ? fccBtnHtml(c) : '');
+        + (td===FCC_TIPO_DOC ? fccBtnHtml(c) : '')
+        // Debajo del formulario de beneficiario controlador y PEP: generarlo
+        + (td===FBC_TIPO_DOC ? fbcBtnHtml(c) : '');
     }
 
     if (oblDocs.length) {
@@ -12636,6 +12648,19 @@ function cargarPDFLib(cb) {
   document.head.appendChild(s);
 }
 
+// Descarga los bytes de un PDF con el nombre dado.
+function descargarPDFFormato(bytes, nombre) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  a.download = nombre;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function fechaHoyDMA() {
+  var d = new Date();
+  return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+}
+
 function generarFormatoConocimiento() {
   var c = App.clienteActual;
   var e = fccEstado(c);
@@ -12645,11 +12670,7 @@ function generarFormatoConocimiento() {
     if (!(window.PDFLib && window.PDFLib.PDFDocument)) return;
     construirFormatoConocimientoPDF(c).then(function(bytes){
       var nom = nombreCliente(c).replace(/[^a-zA-Z0-9_\-]/g, '_').substring(0, 40);
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      a.download = 'Formato_Conocimiento_Cliente_' + nStr(c.num_cliente) + '_' + nom + '.pdf';
-      document.body.appendChild(a); a.click();
-      setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      descargarPDFFormato(bytes, 'Formato_Conocimiento_Cliente_' + nStr(c.num_cliente) + '_' + nom + '.pdf');
       toast('Formato descargado. Firmado, subelo en esta misma fila.', 's');
     }).catch(function(err){
       console.error('[FCC]', err);
@@ -12658,9 +12679,54 @@ function generarFormatoConocimiento() {
   });
 }
 
-// Arma el PDF con pdf-lib (campos AcroForm rellenables). Devuelve una promesa
-// con los bytes.
+// Formato de conocimiento del cliente: datos del expediente, declaracion y
+// firmas del cliente (o su representante) y del asesor comercial.
 function construirFormatoConocimientoPDF(c) {
+  var ent = ENTIDADES.filter(function(x){ return x.id === c.entidad_id; })[0] || {};
+  var entNom = ent.nombre || c.entidad_nombre || c.entidad_id || '';
+  var ase = ASESORES.filter(function(a){ return a.id === c.asesor_id; })[0];
+  var asesorNom = (ase && ase.nombre) || c.asesor_nombre || '';
+  var decl = 'Declaro bajo protesta de decir verdad que los datos asentados en este formato son verdaderos y están completos, que los documentos que entrego '
+    + 'para integrar mi expediente son auténticos, que la declaración sobre la existencia del dueño beneficiario es correcta y que los recursos con los que '
+    + 'realizaré las operaciones son de procedencia lícita. Me obligo a informar a ' + entNom + ' cualquier cambio en esta información.';
+  var declA = 'El asesor comercial hace constar que recabó estos datos directamente del cliente y que tuvo a la vista los documentos originales con los que se cotejaron.';
+  var fir = fccFirmante(c);
+  return construirPDFFormato(c, {
+    clave: 'fcc',
+    encabezado: 'FORMATO DE CONOCIMIENTO DEL CLIENTE',
+    titulo: 'FORMATO DE CONOCIMIENTO DEL CLIENTE',
+    subtitulo: fccAcentos(FCC_TIPO_LARGO[c.tipo] || labelTipo(c.tipo)) + '  ·  Anexo ' + (FCC_ANEXO[c.tipo] || '') + ' de las Reglas de Carácter General de la LFPIORPI'
+      + '  ·  ' + (c.es_arrendamiento === 'SI' ? 'Arrendamiento (art. 17, fr. XV)' : 'Compraventa de inmuebles (art. 17, fr. V)'),
+    fundamento: fccFundamento(c, entNom),
+    nota: 'Los datos se tomaron del expediente del cliente. Cada dato está en un campo editable: revíselos y corrija lo necesario antes de firmar.',
+    bloques: fccSecciones(c).concat([{
+      titulo: 'Declaración y firmas',
+      textos: [{ t: decl, size: 8, lh: 10.6 }, { t: declA, size: 7.5, lh: 9.8, gris: true }],
+      lugarFecha: true,
+      firmas: [{ titulo: fir.titulo, nombre: fir.nombre, cargo: fccAcentos(fir.cargo) },
+               { titulo: 'FIRMA DEL ASESOR COMERCIAL', nombre: asesorNom, cargo: 'Asesor comercial que atiende al cliente' }]
+    }]),
+    meta: 'Formato de Conocimiento del Cliente'
+  });
+}
+
+// Arma un formato PDF para firma con pdf-lib (campos AcroForm rellenables).
+// Lo usan el formato de conocimiento del cliente y el formulario de
+// beneficiario controlador y PEP. spec:
+//   clave        prefijo de los nombres de campo
+//   encabezado   titulo corto que repiten las paginas 2 en adelante
+//   titulo, tamTitulo (15 si no se da), subtitulo
+//   fundamento   texto del recuadro "Fundamento legal"
+//   nota         aviso bajo el fundamento
+//   bloques      en orden: secciones { titulo, ref, items } y bloques de firma
+//                { titulo, textos: [{ t, size, lh, gris }], lugarFecha, firmas: [{ titulo, nombre, cargo }] }
+//   pie          leyenda opcional al pie de todas las paginas
+//   meta         titulo del documento PDF
+// Un item de seccion es { l, v } (dato en un campo), { sub } (subtitulo),
+// { nota } (texto), { l, op: [...], v } (opciones excluyentes, v marcada) o
+// { l, chk: [...] } (casillas). full: true lo pone a todo el ancho; lineas: n
+// le da al campo un alto minimo de n renglones. Devuelve una promesa con los bytes.
+function construirPDFFormato(c, spec) {
   var P = window.PDFLib, rgb = P.rgb;
   var PW = 595.28, PH = 841.89, M = 42, W = PW - 2 * M, PIE = 58;
   var GAP = 12, CW = (W - GAP) / 2;
@@ -12669,10 +12735,8 @@ function construirFormatoConocimientoPDF(c) {
   var C_SEC = rgb(0.92, 0.93, 0.95), C_CAMPO = rgb(0.975, 0.98, 1);
   var ent = ENTIDADES.filter(function(x){ return x.id === c.entidad_id; })[0] || {};
   var entNom = ent.nombre || c.entidad_nombre || c.entidad_id || '';
-  var ase = ASESORES.filter(function(a){ return a.id === c.asesor_id; })[0];
-  var asesorNom = (ase && ase.nombre) || c.asesor_nombre || '';
   var ahora = new Date();
-  var fechaHoy = pad(ahora.getDate()) + '/' + pad(ahora.getMonth() + 1) + '/' + ahora.getFullYear();
+  var fechaHoy = fechaHoyDMA();
 
   // Solo caracteres que la fuente estandar (WinAnsi) puede dibujar.
   var WIN = '–—‘’“”•…€';
@@ -12717,7 +12781,7 @@ function construirFormatoConocimientoPDF(c) {
         pg = pdf.addPage([PW, PH]);
         y = PH - M;
         if (pdf.getPageCount() > 1) {
-          texto('FORMATO DE CONOCIMIENTO DEL CLIENTE', M, y - 8, 7.5, FB, C_TX3);
+          texto(spec.encabezado, M, y - 8, 7.5, FB, C_TX3);
           var der = 'No. de cliente ' + nStr(c.num_cliente) + '  ·  ' + nombreCliente(c);
           der = wrap(der, F, 7.5, W * 0.6)[0];
           texto(der, M + W - F.widthOfTextAtSize(san(der), 7.5), y - 8, 7.5, F, C_TX3);
@@ -12728,7 +12792,7 @@ function construirFormatoConocimientoPDF(c) {
       };
       var asegura = function(h){ if (y - h < PIE) nuevaPagina(); };
       var campo = function(valor, x, yTop, w, h, multi){
-        var tf = form.createTextField('fcc_' + (++nCampo));
+        var tf = form.createTextField(spec.clave + '_' + (++nCampo));
         // En varias lineas, los saltos los pone el formato: el ajuste propio
         // del visor no coincide con el calculo del alto y cortaba la linea.
         if (multi) tf.enableMultiline();
@@ -12737,34 +12801,77 @@ function construirFormatoConocimientoPDF(c) {
         tf.setFontSize(SZ_V);
         return tf;
       };
+      // Opciones excluyentes (Si / No, etc.): grupo de botones de radio que se
+      // puede dejar sin marcar.
+      var opciones = function(it, x, yTop){
+        var rg = form.createRadioGroup(spec.clave + '_' + (++nCampo));
+        rg.enableOffToggling();
+        var xx = x + 2;
+        it.op.forEach(function(o, k){
+          rg.addOptionToPage('op' + (k + 1), pg, { x: xx, y: yTop - 12.2, width: 9, height: 9, borderWidth: 0.6, borderColor: C_TX3, backgroundColor: C_CAMPO });
+          texto(o, xx + 12.5, yTop - 10.2, SZ_V, F);
+          xx += 12.5 + F.widthOfTextAtSize(san(o), SZ_V) + 16;
+        });
+        var k = it.op.indexOf(it.v);
+        if (k >= 0) rg.select('op' + (k + 1));
+      };
+      // Casillas independientes, en dos columnas.
+      var casillas = function(it, x, w, yTop){
+        var cw = (w - GAP) / 2;
+        it.chk.forEach(function(o, k){
+          var cx = x + 2 + (k % 2) * (cw + GAP), cy = yTop - Math.floor(k / 2) * 13;
+          var cb = form.createCheckBox(spec.clave + '_' + (++nCampo));
+          cb.addToPage(pg, { x: cx, y: cy - 11.2, width: 9, height: 9, borderWidth: 0.6, borderColor: C_TX3, backgroundColor: C_CAMPO });
+          texto(o, cx + 12.5, cy - 9.4, 7.8, F);
+        });
+      };
       // Alto de un dato (etiqueta + campo) a un ancho dado.
       var altoDato = function(it, w){
-        var n = Math.max(1, wrap(it.v, F, SZ_V, w - 10).length);
+        if (it.op) return { n: 1, h: 9 + LH_V + 5 };
+        if (it.chk) { var fl = Math.ceil(it.chk.length / 2); return { n: fl, h: 9 + fl * 13 + 8 }; }
+        var n = Math.max(it.lineas || 1, wrap(it.v, F, SZ_V, w - 10).length);
         return { n: n, h: 9 + n * LH_V + 5 };
       };
       var dato = function(it, x, w, yTop, n){
         texto(it.l, x, yTop - SZ_L, SZ_L, F, C_TX3);
+        if (it.op) { opciones(it, x, yTop - 9); return; }
+        if (it.chk) { casillas(it, x, w, yTop - 9); return; }
         campo(it.v, x, yTop - 9, w, n * LH_V + 5, n > 1);
+      };
+      var barra = function(titulo){
+        pg.drawRectangle({ x: M, y: y - 15, width: W, height: 15, color: C_SEC });
+        texto(String(titulo).toUpperCase(), M + 6, y - 10.6, 8.2, FB);
       };
       var seccion = function(sec){
         asegura(18 + 30);
-        pg.drawRectangle({ x: M, y: y - 15, width: W, height: 15, color: C_SEC });
-        texto(sec.titulo.toUpperCase(), M + 6, y - 10.6, 8.2, FB);
+        barra(sec.titulo);
         y -= 21;
+        if (sec.ref) {
+          wrap(sec.ref, F, 6.8, W).forEach(function(ln){ texto(ln, M, y - 6.8, 6.8, F, C_TX3); y -= 8.8; });
+          y -= 4;
+        }
         // Filas: los datos cortos van de dos en dos; los largos, a todo el ancho.
         var filas = [], par = [];
+        var cierra = function(){ if (par.length) { filas.push(par); par = []; } };
         sec.items.forEach(function(it){
-          if (it.sub) { if (par.length) { filas.push(par); par = []; } filas.push([it]); return; }
-          if (altoDato(it, CW).n > 2) { if (par.length) { filas.push(par); par = []; } filas.push([it, null]); return; }
+          if (it.sub || it.nota) { cierra(); filas.push([it]); return; }
+          if (it.full || it.chk || altoDato(it, CW).n > 2) { cierra(); filas.push([it, null]); return; }
           par.push(it);
-          if (par.length === 2) { filas.push(par); par = []; }
+          if (par.length === 2) cierra();
         });
-        if (par.length) filas.push(par);
+        cierra();
         filas.forEach(function(f){
           if (f[0].sub) {
             asegura(14 + 30);
             texto(f[0].sub, M, y - 8, 8, FB);
             y -= 13;
+            return;
+          }
+          if (f[0].nota) {
+            var ln = wrap(f[0].nota, F, 7, W);
+            asegura(ln.length * 9 + 4 + 30);
+            ln.forEach(function(t){ texto(t, M, y - 7, 7, F, C_TX3); y -= 9; });
+            y -= 4;
             return;
           }
           if (f.length === 2 && f[1] === null) {   // a todo el ancho
@@ -12775,13 +12882,48 @@ function construirFormatoConocimientoPDF(c) {
             return;
           }
           var a0 = altoDato(f[0], CW), a1 = f[1] ? altoDato(f[1], CW) : { n: 0, h: 0 };
-          var n = Math.max(a0.n, a1.n), h = 9 + n * LH_V + 5;
+          var n = Math.max(a0.n, a1.n), h = Math.max(9 + n * LH_V + 5, a0.h, a1.h);
           asegura(h + 4);
-          dato(f[0], M, CW, y, n);
-          if (f[1]) dato(f[1], M + CW + GAP, CW, y, n);
+          dato(f[0], M, CW, y, f[0].op || f[0].chk ? a0.n : n);
+          if (f[1]) dato(f[1], M + CW + GAP, CW, y, f[1].op || f[1].chk ? a1.n : n);
           y -= h + 4;
         });
         y -= 6;
+      };
+      var bloqueFirma = function(x, titulo, nombre, cargo){
+        var yT = y;
+        pg.drawRectangle({ x: x, y: yT - 52, width: CW, height: 52, borderColor: C_BRD, borderWidth: 0.5 });
+        pg.drawLine({ start: { x: x + 16, y: yT - 42 }, end: { x: x + CW - 16, y: yT - 42 }, thickness: 0.7, color: C_TX });
+        texto(titulo, x + (CW - FB.widthOfTextAtSize(san(titulo), 7.5)) / 2, yT - 49.5, 7.5, FB);
+        texto('Nombre', x, yT - 58 - SZ_L, SZ_L, F, C_TX3);
+        campo(nombre, x, yT - 67, CW, LH_V + 5, false);
+        texto(wrap(cargo, F, 7, CW)[0], x, yT - 92, 7, F, C_TX3);
+      };
+      // Declaracion y firmas: siempre juntas en una misma pagina.
+      var firmas = function(b){
+        var ts = (b.textos || []).map(function(t){
+          var size = t.size || 8;
+          return { ln: wrap(t.t, F, size, W), size: size, lh: t.lh || size * 1.32, color: t.gris ? C_TX3 : C_TX };
+        });
+        var h = (b.titulo ? 24 : 0) + (b.lugarFecha ? 34 : 0) + 100;
+        ts.forEach(function(t, i){ h += t.ln.length * t.lh + (i ? 10 : 0); });
+        if (ts.length) h += 16;
+        asegura(h);
+        if (b.titulo) { barra(b.titulo); y -= 24; }
+        ts.forEach(function(t, i){
+          if (i) y -= 10;
+          t.ln.forEach(function(ln){ texto(ln, M, y - t.size, t.size, F, t.color); y -= t.lh; });
+        });
+        if (ts.length) y -= 16;
+        if (b.lugarFecha) {
+          texto('Lugar', M, y - SZ_L, SZ_L, F, C_TX3);
+          campo('', M, y - 9, CW, LH_V + 5, false);
+          texto('Fecha', M + CW + GAP, y - SZ_L, SZ_L, F, C_TX3);
+          campo(fechaHoy, M + CW + GAP, y - 9, CW, LH_V + 5, false);
+          y -= 34;
+        }
+        b.firmas.forEach(function(f, i){ bloqueFirma(M + (i % 2) * (CW + GAP), f.titulo, f.nombre, f.cargo); });
+        y -= 100;
       };
 
       // ── Encabezado ──
@@ -12792,16 +12934,17 @@ function construirFormatoConocimientoPDF(c) {
       texto(r1, M + W - FB.widthOfTextAtSize(san(r1), 8.5), y - 10, 8.5, FB);
       texto(r2, M + W - F.widthOfTextAtSize(san(r2), 8), y - 22, 8, F, C_TX3);
       y -= 44;
-      var tit = 'FORMATO DE CONOCIMIENTO DEL CLIENTE';
-      texto(tit, M + (W - FB.widthOfTextAtSize(tit, 15)) / 2, y - 15, 15, FB);
-      y -= 22;
-      var sub = fccAcentos(FCC_TIPO_LARGO[c.tipo] || labelTipo(c.tipo)) + '  ·  Anexo ' + (FCC_ANEXO[c.tipo] || '') + ' de las Reglas de Carácter General de la LFPIORPI'
-        + '  ·  ' + (c.es_arrendamiento === 'SI' ? 'Arrendamiento (art. 17, fr. XV)' : 'Compraventa de inmuebles (art. 17, fr. V)');
-      wrap(sub, F, 8, W).forEach(function(ln){ texto(ln, M + (W - F.widthOfTextAtSize(ln, 8)) / 2, y - 8, 8, F, C_TX3); y -= 11; });
+      var tsz = spec.tamTitulo || 15;
+      wrap(spec.titulo, FB, tsz, W).forEach(function(ln){
+        texto(ln, M + (W - FB.widthOfTextAtSize(ln, tsz)) / 2, y - tsz, tsz, FB);
+        y -= tsz + 4;
+      });
+      y -= 3;
+      wrap(spec.subtitulo || '', F, 8, W).forEach(function(ln){ texto(ln, M + (W - F.widthOfTextAtSize(ln, 8)) / 2, y - 8, 8, F, C_TX3); y -= 11; });
       y -= 6;
 
       // ── Fundamento legal ──
-      var fund = wrap(fccFundamento(c, entNom), F, 7.3, W - 16);
+      var fund = wrap(spec.fundamento, F, 7.3, W - 16);
       var hF = 20 + fund.length * 9.4 + 6;
       pg.drawRectangle({ x: M, y: y - hF, width: W, height: hF, borderColor: C_BRD, borderWidth: 0.6, color: rgb(0.985, 0.985, 0.985) });
       texto('FUNDAMENTO LEGAL', M + 8, y - 13, 7.8, FB);
@@ -12809,52 +12952,19 @@ function construirFormatoConocimientoPDF(c) {
       fund.forEach(function(ln){ texto(ln, M + 8, y - 7.3, 7.3, F, C_TX); y -= 9.4; });
       y -= 18;
 
-      parrafo('Los datos se tomaron del expediente del cliente. Cada dato está en un campo editable: revíselos y corrija lo necesario antes de firmar.', M, W, 7.5, F, C_TX3);
-      y -= 8;
+      if (spec.nota) { parrafo(spec.nota, M, W, 7.5, F, C_TX3); y -= 8; }
 
-      fccSecciones(c).forEach(seccion);
-
-      // ── Declaracion y firmas (en una sola pagina) ──
-      var decl = 'Declaro bajo protesta de decir verdad que los datos asentados en este formato son verdaderos y están completos, que los documentos que entrego '
-        + 'para integrar mi expediente son auténticos, que la declaración sobre la existencia del dueño beneficiario es correcta y que los recursos con los que '
-        + 'realizaré las operaciones son de procedencia lícita. Me obligo a informar a ' + entNom + ' cualquier cambio en esta información.';
-      var declA = 'El asesor comercial hace constar que recabó estos datos directamente del cliente y que tuvo a la vista los documentos originales con los que se cotejaron.';
-      var lD = wrap(decl, F, 8, W), lA = wrap(declA, F, 7.5, W);
-      var hFirmas = 24 + lD.length * 10.6 + 10 + lA.length * 9.8 + 16 + 34 + 100;
-      asegura(hFirmas);
-      pg.drawRectangle({ x: M, y: y - 15, width: W, height: 15, color: C_SEC });
-      texto('DECLARACIÓN Y FIRMAS', M + 6, y - 10.6, 8.2, FB);
-      y -= 24;
-      lD.forEach(function(ln){ texto(ln, M, y - 8, 8, F); y -= 10.6; });
-      y -= 10;
-      lA.forEach(function(ln){ texto(ln, M, y - 7.5, 7.5, F, C_TX3); y -= 9.8; });
-      y -= 16;
-      // Lugar y fecha
-      texto('Lugar', M, y - SZ_L, SZ_L, F, C_TX3);
-      campo('', M, y - 9, CW, LH_V + 5, false);
-      texto('Fecha', M + CW + GAP, y - SZ_L, SZ_L, F, C_TX3);
-      campo(fechaHoy, M + CW + GAP, y - 9, CW, LH_V + 5, false);
-      y -= 34;
-      // Firmas: cliente (o su representante) y asesor comercial
-      var fir = fccFirmante(c);
-      var bloqueFirma = function(x, titulo, nombre, cargo){
-        var yT = y;
-        pg.drawRectangle({ x: x, y: yT - 52, width: CW, height: 52, borderColor: C_BRD, borderWidth: 0.5 });
-        pg.drawLine({ start: { x: x + 16, y: yT - 42 }, end: { x: x + CW - 16, y: yT - 42 }, thickness: 0.7, color: C_TX });
-        texto(titulo, x + (CW - FB.widthOfTextAtSize(titulo, 7.5)) / 2, yT - 49.5, 7.5, FB);
-        texto('Nombre', x, yT - 58 - SZ_L, SZ_L, F, C_TX3);
-        campo(nombre, x, yT - 67, CW, LH_V + 5, false);
-        texto(wrap(cargo, F, 7, CW)[0], x, yT - 92, 7, F, C_TX3);
-      };
-      bloqueFirma(M, fir.titulo, fir.nombre, fccAcentos(fir.cargo));
-      bloqueFirma(M + CW + GAP, 'FIRMA DEL ASESOR COMERCIAL', asesorNom, 'Asesor comercial que atiende al cliente');
-      y -= 100;
+      spec.bloques.forEach(function(b){ if (b.firmas) firmas(b); else seccion(b); });
 
       // ── Pie de pagina ──
       var pags = pdf.getPages(), tot = pags.length;
       var gen = 'Generado por PLD Corporativo SMS el ' + fechaHoy + ' ' + pad(ahora.getHours()) + ':' + pad(ahora.getMinutes())
         + (App.cuenta ? ' por ' + (App.cuenta.name || App.cuenta.username || '') : '') + '.';
       pags.forEach(function(p, i){
+        if (spec.pie) {
+          var lp = wrap(spec.pie, F, 6.5, W)[0];
+          p.drawText(lp, { x: M + (W - F.widthOfTextAtSize(lp, 6.5)) / 2, y: 45, size: 6.5, font: F, color: C_TX3 });
+        }
         p.drawLine({ start: { x: M, y: 40 }, end: { x: M + W, y: 40 }, thickness: 0.5, color: C_BRD });
         p.drawText(san(wrap(gen, F, 6.8, W * 0.72)[0]), { x: M, y: 30, size: 6.8, font: F, color: C_TX3 });
         var t = 'Página ' + (i + 1) + ' de ' + tot;
@@ -12862,11 +12972,254 @@ function construirFormatoConocimientoPDF(c) {
       });
 
       form.updateFieldAppearances(F);
-      pdf.setTitle('Formato de Conocimiento del Cliente - ' + san(nombreCliente(c)));
+      pdf.setTitle(spec.meta + ' - ' + san(nombreCliente(c)));
       pdf.setSubject('Expediente ' + nStr(c.num_cliente));
       pdf.setAuthor(san(entNom));
       pdf.setCreator('PLD Corporativo SMS');
       return pdf.save();
+    });
+  });
+}
+
+// ================================================================
+//  FORMULARIO DE BENEFICIARIO CONTROLADOR Y PEP (PDF editable para firma)
+// ================================================================
+// Version de la app del formulario de los anexos del manual (version 1), con
+// la numeracion de secciones corregida y la entidad del cliente como sujeto
+// obligado. Es obligatorio en persona moral y fideicomiso (identifica a sus
+// beneficiarios controladores) y en persona fisica, mexicana o extranjera, solo
+// cuando declara dueño beneficiario (lo identifica a el). Lleva lo que el
+// expediente ya tiene; lo que la app no captura sale en blanco y editable. Se
+// descarga desde su fila de la pestana Documentos y, firmado, se sube ahi mismo.
+var FBC_TIPO_DOC = 'Formulario de Beneficiario Controlador y PEP';
+var FBC_DOCS = ['Copia de la identificación oficial (obligatorio)', 'Constancia de la CURP', 'Copia de la cédula de identificación fiscal',
+  'Copia del comprobante de domicilio', 'Constancia de beneficiario controlador (CFF)', 'Copia del documento que contenga los poderes'];
+
+function fbcAplica(c) {
+  if (!c) return false;
+  if (c.tipo === 'PM_MEX' || c.tipo === 'FIDEICOMISO') return true;
+  return (c.tipo === 'PF_MEX' || c.tipo === 'PF_EXT') && c.tiene_dueno_ben === 'SI';
+}
+function fbcEstado(c) {
+  if (!c) return { ok: false, motivo: 'Expediente no cargado.' };
+  if (c.estatus === 'Bloqueado' || c.bloqueo_scr) return { ok: false, motivo: 'El cliente esta bloqueado: no se genera el formulario.' };
+  if (c.estatus === 'Baja') return { ok: false, motivo: 'El cliente esta dado de baja.' };
+  if (!fbcAplica(c)) return { ok: false, motivo: 'Solo aplica si el cliente declara dueño beneficiario (se captura al editar el expediente).' };
+  return { ok: true, motivo: '' };
+}
+function fbcBtnHtml(c) {
+  var e = fbcEstado(c);
+  var contenido = e.ok
+    ? '<button class="btn btn-sm btn-p" onclick="generarFormularioBC()">&#128196; Generar formulario para firma</button>'
+      + '<span style="font-size:12px;color:var(--tx3)">PDF editable con los datos del expediente; lo que falta va en blanco. Firmado, subelo con "Subir".</span>'
+    : '<button class="btn btn-sm" disabled style="opacity:.55;cursor:not-allowed">&#128196; Generar formulario para firma</button>'
+      + '<span style="font-size:12px;color:var(--am)">' + capEsc(e.motivo) + '</span>';
+  return '<div style="margin:4px 0 14px;padding:12px 14px;border:1px dashed var(--brd);border-radius:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+    + contenido + '</div>';
+}
+
+// Personas que identifica el formulario: los beneficiarios controladores de la
+// persona moral o del fideicomiso, o el dueño beneficiario de la persona fisica.
+function fbcPersonas(c) {
+  if (c.tipo === 'PF_MEX' || c.tipo === 'PF_EXT') {
+    var est = c.db_estado === 'Otro' ? (c.db_estado_ext || '') : (c.db_estado || '');
+    return [{
+      nombre: c.db_nombre, ap_pat: c.db_ap_pat, ap_mat: c.db_ap_mat, rfc: c.db_rfc, curp: c.db_curp, fecha_nac: c.db_fecha_nac,
+      pais_nac: c.db_pais_nac, pais_nac2: c.db_pais_nac2, tipo_id: c.db_tipo_id, num_id: c.db_num_id, autoridad_id: c.db_autoridad_id,
+      actividad: actPFLabel(c.db_actividad) || c.db_actividad || '',
+      domicilio: [[c.db_calle, c.db_num_ext].filter(Boolean).join(' '), c.db_num_int ? 'int. ' + c.db_num_int : ''].filter(Boolean).join(', '),
+      colonia: c.db_colonia, ciudad: c.db_ciudad || c.db_municipio, cp: c.db_cp,
+      entidad: [est, c.db_pais_dom].filter(Boolean).join(', '),
+      email: c.db_email, telefono: c.db_telefono, pct: '', control: c.db_como_controla
+    }];
+  }
+  return (c.beneficiarios || []).map(function(bc){
+    var fig = bc.figura ? bc.figura + (bc.figura_parte ? ': ' + bc.figura_parte : '') : '';
+    return {
+      nombre: bc.nombre, ap_pat: bc.ap_pat, ap_mat: bc.ap_mat, rfc: bc.rfc, curp: bc.curp, fecha_nac: bc.fecha_nac,
+      pais_nac: bc.pais_nac, pais_nac2: bc.pais_nac2, tipo_id: bc.tipo_id, num_id: bc.num_id, autoridad_id: bc.autoridad_id,
+      pct: bc.pct, control: [fig, bc.control].filter(Boolean).join('. ')
+    };
+  });
+}
+
+function fbcSecciones(c) {
+  var esPF = c.tipo === 'PF_MEX' || c.tipo === 'PF_EXT', esArr = c.es_arrendamiento === 'SI';
+  var ent = ENTIDADES.filter(function(x){ return x.id === c.entidad_id; })[0] || {};
+  var entNom = ent.nombre || c.entidad_nombre || c.entidad_id || '';
+  var s = [];
+  var refId = 'Art. 18, fracciones I y II, de la LFPIORPI; art. 12 de las Reglas de Carácter General';
+
+  // I. Datos generales del formulario
+  s.push({ titulo: 'Sección I — Datos generales del formulario', ref: refId, items: [
+    { l: 'Número de cliente', v: nStr(c.num_cliente) }, { l: 'Nombre completo del cliente', v: nombreCliente(c) },
+    { l: 'Nombre o razón social del sujeto obligado', v: entNom }, { l: 'Fecha de elaboración', v: fechaHoyDMA() }
+  ] });
+
+  // II. Identificacion del cliente
+  var pd = c.tipo === 'PF_EXT' ? 'res_' : '';
+  var edo = c[pd + 'estado'] === 'Otro' ? (c[pd + 'estado_ext'] || '') : (c[pd + 'estado'] || '');
+  var paisDom = c[pd + 'pais_dom'] && !/^m[eé]xico$/i.test(c[pd + 'pais_dom']) ? c[pd + 'pais_dom'] : '';
+  var cli = [
+    { l: 'Tipo de persona', v: fccAcentos(FCC_TIPO_LARGO[c.tipo] || labelTipo(c.tipo)) },
+    { l: 'Nombre completo o razón social', v: nombreCliente(c) },
+    { l: 'RFC', v: c.rfc || '' }
+  ];
+  if (esPF) cli.push({ l: 'CURP', v: c.curp || '' }, { l: 'Fecha de nacimiento', v: c.fecha_nac || '' });
+  else cli.push({ l: 'Fecha de constitución', v: c.fecha_const || '' });
+  cli.push({ l: 'País de nacionalidad', v: (esPF ? c.pais_nac2 : c.pais_nac) || '' });
+  if (c.tipo !== 'FIDEICOMISO')
+    cli.push({ l: 'Número de identificación', v: c.num_id || '' },
+             { l: 'Identificación oficial y autoridad que la emite', v: [c.tipo_id, c.autoridad_id].filter(Boolean).join(' / ') });
+  cli.push(
+    { l: 'Domicilio (calle, número y código postal)', v: [[c[pd + 'calle'], c[pd + 'num_ext']].filter(Boolean).join(' '),
+        c[pd + 'num_int'] ? 'int. ' + c[pd + 'num_int'] : '', c[pd + 'cp'] ? 'C.P. ' + c[pd + 'cp'] : ''].filter(Boolean).join(', ') },
+    { l: 'Colonia, municipio y estado', v: [c[pd + 'colonia'], c[pd + 'municipio'] || c[pd + 'ciudad'], edo, paisDom].filter(Boolean).join(', ') },
+    c.tipo === 'FIDEICOMISO'
+      ? { l: 'Objeto del fideicomiso', v: c.objeto_fideicomiso || '' }
+      : { l: 'Actividad o giro económico', v: esPF ? (actPFLabel(c.actividad_pf) || c.actividad || '') : (giroPMLabel(c.actividad_scian) || c.actividad || '') },
+    { l: 'Correo electrónico', v: c.email || '' }
+  );
+  s.push({ titulo: 'Sección II — Identificación del cliente', ref: refId, items: cli });
+
+  // III. Identificacion del beneficiario controlador (un bloque por persona)
+  var reales = fbcPersonas(c), per = reales.length ? reales : [{}];
+  var nom = function(p){ return [p.nombre, p.ap_pat, p.ap_mat].filter(Boolean).join(' '); };
+  var subt = function(p, i){
+    return (esPF ? 'Dueño beneficiario declarado por el cliente' : 'Beneficiario controlador ' + (i + 1) + ' de ' + per.length) + (nom(p) ? ': ' + nom(p) : '');
+  };
+  var ident = [{ nota: 'Se considera beneficiario controlador a la persona física que, directa o indirectamente, ejerce el control sobre el cliente o en cuyo nombre se realiza la operación. '
+    + 'En personas morales incluye a quien posee el 25 % o más del capital o ejerce el control de hecho. Obligatorio para personas morales y fideicomisos; en persona física, cuando declara que sí conoce a un dueño beneficiario.' }];
+  per.forEach(function(p, i){
+    ident.push({ sub: subt(p, i) },
+      { l: 'Nombre(s)', v: p.nombre || '' }, { l: 'Apellidos (paterno y materno)', v: [p.ap_pat, p.ap_mat].filter(Boolean).join(' ') },
+      { l: 'RFC', v: p.rfc || '' }, { l: 'Fecha de nacimiento', v: p.fecha_nac || '' },
+      { l: 'Nacionalidad', v: p.pais_nac2 || '' }, { l: 'País de nacimiento', v: p.pais_nac || '' },
+      { l: 'CURP', v: p.curp || '' }, { l: 'Actividad o profesión', v: p.actividad || '' },
+      { l: 'Número de identificación oficial', v: p.num_id || '' },
+      { l: 'Tipo de identificación y autoridad que la emite', v: [p.tipo_id, p.autoridad_id].filter(Boolean).join(' / ') },
+      { l: 'Vigencia de la identificación', v: '' }, { l: 'Domicilio particular (calle, núm. exterior e interior)', v: p.domicilio || '' },
+      { l: 'Colonia', v: p.colonia || '' }, { l: 'Ciudad o demarcación política', v: p.ciudad || '' },
+      { l: 'Código postal', v: p.cp || '' }, { l: 'Entidad federativa o país', v: p.entidad || '' },
+      { l: 'Correo electrónico', v: p.email || '' }, { l: 'Teléfono con clave de larga distancia y extensión, o móvil', v: p.telefono || '' },
+      { l: 'Documentos que identifican al beneficiario controlador (marque los que se entregan)', chk: FBC_DOCS });
+  });
+  s.push({ titulo: 'Sección III — Identificación del beneficiario controlador', ref: 'Arts. 3, fracción III, y 18, fracción III, de la LFPIORPI', items: ident });
+
+  // IV. Tipo de control
+  var ctl = [];
+  per.forEach(function(p, i){
+    if (per.length > 1 || nom(p)) ctl.push({ sub: subt(p, i) });
+    ctl.push(
+      { l: 'Porcentaje de participación accionaria (puede indicar que no aplica)', v: p.pct ? p.pct + ' %' : '' },
+      { l: 'Naturaleza del control', op: ['Directo', 'Indirecto', 'Ambos'], v: '' },
+      { l: 'Descripción del mecanismo de control (p. ej. accionista mayoritario, apoderado, fideicomisario)', v: p.control || '', full: true },
+      { nota: 'Cadena de titularidad o estructura de control (si aplica)' },
+      { l: 'Nivel 1 — entidad o persona (nombre o razón social)', v: '' }, { l: 'Porcentaje de participación en el nivel 2', v: '' },
+      { l: 'Nivel 2 — entidad o persona (nombre o razón social)', v: '' }, { l: 'Porcentaje de participación en el nivel 3', v: '' },
+      { l: 'Nivel 3 — entidad o persona (nombre o razón social)', v: '' }, { l: 'Porcentaje de participación en el nivel 4', v: '' });
+  });
+  s.push({ titulo: 'Sección IV — Tipo de control', items: ctl });
+
+  // V. Personas politicamente expuestas, con el estatus PEP del expediente
+  var est = c.estatus_pep || 'NO APLICA';
+  var esPep = ['Activo', 'Inactivo', 'Vencido'].indexOf(est) >= 0, esFam = est === 'Familiar' || est === 'Relacionado a PEP';
+  var cargo = est === 'NO APLICA' ? '' : [c.pep_cargo, c.pep_dependencia].filter(Boolean).join(', ');
+  if (cargo && c.pep_fecha_inicio) cargo += ' (desde el ' + c.pep_fecha_inicio + (c.pep_fecha_fin ? ' hasta el ' + c.pep_fecha_fin : ', en funciones') + ')';
+  var nomPep = !esPep ? '' : esPF ? nombreCliente(c)
+    : (c.pep_persona ? c.pep_persona + (c.pep_persona_parte ? ' (' + c.pep_persona_parte + ')' : '') : '');
+  s.push({ titulo: 'Sección V — Personas políticamente expuestas (PEP)', ref: 'Art. 18, fracciones VIII y X, de la LFPIORPI', items: [
+    { l: esPF ? '¿El cliente es PEP?' : '¿El titular o algún participante de la entidad es PEP?', op: ['Sí', 'No'], v: esPep ? 'Sí' : 'No' },
+    { l: 'Cargo público y entidad donde se desempeña', v: cargo },
+    { l: '¿Es familiar de una PEP o está relacionado con alguna?', op: ['Sí', 'No'], v: esFam ? 'Sí' : 'No' },
+    { l: 'Descripción del vínculo con la PEP (p. ej. tío, hijo, socio, colaborador)', v: '' },
+    { l: 'Nombre completo de la PEP participante de la entidad o de la PEP con quien se vincula', v: nomPep, full: true }
+  ] });
+
+  // VI. Origen de los recursos y perfil transaccional declarado
+  var monto = '';
+  if (esArr) {
+    if (c.renta_monto) monto = fmtCampoPtx('renta_monto', c) + (c.renta_moneda && c.renta_moneda !== 'MXN' ? ' (' + fmtCampoPtx('renta_moneda', c) + ')' : '')
+      + (c.ptx_arr_frec ? ', ' + fmtCampoPtx('ptx_arr_frec', c) : '');
+  } else {
+    var inms = inmueblesDe(c).filter(function(k){ return Number(k.precio) > 0; });
+    monto = inms.map(function(k){
+      return fmtMXN(k.precio) + (k.moneda_precio === 'USD' ? ' USD' : '') + (inms.length > 1 ? ' (' + textoInmueble(k) + ')' : '');
+    }).join('\n');
+  }
+  s.push({ titulo: 'Sección VI — Declaración de origen de los recursos y perfil transaccional', ref: 'Art. 18, fracción III, de la LFPIORPI', items: [
+    { l: 'Fuente de los recursos declarada (actividad económica, herencia, inversiones, salario, ahorros, préstamos)', v: fmtCampoPtx(esArr ? 'ptx_arr_origen' : 'ptx_cv_origen', c), full: true },
+    { l: esArr ? 'Monto estimado de la operación (renta)' : 'Monto estimado de la operación', v: monto },
+    { l: 'Número de operaciones', v: fmtCampoPtx(esArr ? 'ptx_arr_numops' : 'ptx_cv_numops', c) }
+  ] });
+
+  // VII. Multiples beneficiarios controladores
+  var n = reales.length;
+  s.push({ titulo: 'Sección VII — Declaración de múltiples beneficiarios controladores', ref: 'Art. 18, fracción III, de la LFPIORPI, cuando existan dos o más beneficiarios controladores', items: [
+    { l: '¿Hay otros beneficiarios controladores?', op: ['Sí', 'No'], v: n ? (n > 1 ? 'Sí' : 'No') : '' },
+    { l: 'Número total de beneficiarios controladores identificados', v: n ? String(n) : '' },
+    { nota: 'Cada beneficiario controlador se identifica en su propio bloque de las secciones III y IV.' }
+  ] });
+  return s;
+}
+
+function construirFormularioBCPDF(c) {
+  var ent = ENTIDADES.filter(function(x){ return x.id === c.entidad_id; })[0] || {};
+  var entNom = ent.nombre || c.entidad_nombre || c.entidad_id || '';
+  var esArr = c.es_arrendamiento === 'SI';
+  var fir = fccFirmante(c);
+  var fund = 'Este formulario forma parte del expediente único de identificación del cliente y se integra en cumplimiento de los artículos 3, fracción III, 17, fracción '
+    + (esArr ? 'XV' : 'V') + ', y 18, fracciones I, II y III, de la Ley Federal para la Prevención e Identificación de Operaciones con Recursos de Procedencia Ilícita (LFPIORPI), '
+    + 'que obligan a quien realiza actividades vulnerables a identificar a sus clientes y a solicitarles información sobre si tienen conocimiento de la existencia del dueño beneficiario '
+    + 'o beneficiario controlador y, en su caso, a recabar su identificación; y del artículo 12 de las Reglas de Carácter General a que se refiere la LFPIORPI y su Anexo '
+    + (FCC_ANEXO[c.tipo] || '') + '. La información y documentación se custodian y conservan en términos del artículo 18, fracción IV, de la LFPIORPI. Los datos personales se tratan '
+    + 'conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares y al aviso de privacidad de ' + entNom + '.';
+  var bloques = fbcSecciones(c).concat([
+    { titulo: 'Sección VIII — Declaración y firma',
+      textos: [{ t: 'DECLARACIÓN: Bajo protesta de decir verdad, el suscrito manifiesta que la información proporcionada en el presente formulario es verdadera, '
+        + 'completa y actualizada, y que las operaciones a realizar tienen un origen lícito.', size: 8, lh: 10.6 }],
+      lugarFecha: true,
+      firmas: [{ titulo: 'FIRMA DEL DECLARANTE', nombre: fir.nombre, cargo: fccAcentos(fir.cargo) }] },
+    { titulo: 'Sección IX — Uso interno del área de cumplimiento', items: [
+      { nota: 'Lo llena el oficial de cumplimiento: revisión del cliente y de los beneficiarios controladores en las listas de control.' },
+      { l: 'Revisión en la lista SDN (OFAC)', op: ['Sin coincidencia', 'Coincidencia'], v: '' },
+      { l: 'Revisión en la lista del Consejo de Seguridad de la ONU', op: ['Sin coincidencia', 'Coincidencia'], v: '' },
+      { l: 'Revisión en la lista del artículo 69-B del CFF', op: ['Sin coincidencia', 'Coincidencia'], v: '' },
+      { l: 'Otras listas consultadas', v: '' },
+      { l: 'Fecha de la revisión', v: '' }, { l: 'Fecha de la firma', v: '' },
+      { l: 'Observaciones o notas adicionales', v: '', lineas: 3 }
+    ] },
+    { firmas: [{ titulo: 'FIRMA DEL OFICIAL DE CUMPLIMIENTO', nombre: '', cargo: 'Oficial de cumplimiento' }] }
+  ]);
+  return construirPDFFormato(c, {
+    clave: 'fbc',
+    encabezado: 'FORMULARIO DE BENEFICIARIO CONTROLADOR Y PEP',
+    titulo: 'FORMULARIO DE IDENTIFICACIÓN DEL BENEFICIARIO CONTROLADOR Y PERSONAS POLÍTICAMENTE EXPUESTAS',
+    tamTitulo: 13,
+    subtitulo: fccAcentos(FCC_TIPO_LARGO[c.tipo] || labelTipo(c.tipo)) + '  ·  '
+      + (esArr ? 'Arrendamiento (art. 17, fr. XV)' : 'Compraventa de inmuebles (art. 17, fr. V)'),
+    fundamento: fund,
+    nota: 'Los datos se tomaron del expediente del cliente. Cada dato está en un campo editable: revíselos, complete los que están en blanco y corrija lo necesario antes de firmar.',
+    bloques: bloques,
+    pie: 'Documento confidencial  ·  Uso exclusivo del área de Prevención de Lavado de Dinero  ·  Se conserva al menos 10 años (art. 18, fracción IV, de la LFPIORPI)',
+    meta: 'Formulario de Beneficiario Controlador y PEP'
+  });
+}
+
+function generarFormularioBC() {
+  var c = App.clienteActual;
+  var e = fbcEstado(c);
+  if (!e.ok) { toast(e.motivo, 'w'); return; }
+  toast('Generando el formulario...');
+  cargarPDFLib(function(){
+    if (!(window.PDFLib && window.PDFLib.PDFDocument)) return;
+    construirFormularioBCPDF(c).then(function(bytes){
+      var nom = nombreCliente(c).replace(/[^a-zA-Z0-9_\-]/g, '_').substring(0, 40);
+      descargarPDFFormato(bytes, 'Formulario_BC_PEP_' + nStr(c.num_cliente) + '_' + nom + '.pdf');
+      toast('Formulario descargado. Firmado, subelo en esta misma fila.', 's');
+    }).catch(function(err){
+      console.error('[FBC]', err);
+      toast('No se pudo generar el formulario: ' + (err && err.message || err), 'e');
     });
   });
 }
