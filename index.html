@@ -1499,6 +1499,15 @@ function montoXML(val) {
 }
 
 // Helper: limpiar texto para XML (mayúsculas, sin acentos especiales)
+// Folio real o antecedentes registrales (instructivos INM y ARI): solo letras
+// A-Z sin acentos, numeros, guion medio y guion bajo, de 1 a 200. Espacios y
+// separadores (/ . , ; : #) pasan a guion medio; lo demas se quita. Sin folio
+// ni antecedentes registrales se reporta XXXX, como pide el instructivo.
+function folioRealXML(v) {
+  var s = String(v || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s\/\\.,;:#]+/g, '-').replace(/[^A-Z0-9_\-]/g, '').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+  return (s || 'XXXX').substring(0, 200);
+}
 function limXML(str, maxLen) {
   if (!str) return '';
   var s = String(str).toUpperCase()
@@ -15549,7 +15558,7 @@ function nuevaOpForm(datos, fraccion) {
         +fg('Dimension del terreno (m2)',null,true)+fi('dim_terreno',d.dim_terreno||'','Ej: 120.00')
         +fg('Dimension construida (m2)',null,true)+fi('dim_construido',d.dim_construido||'','Ej: 90.00')
     )
-    +fg('Folio real o antecedentes registrales',null,true)+fi('folio_real',d.folio_real||'','')
+    +fg('Folio real o antecedentes registrales <span style="font-size:10px;font-weight:400;color:var(--tx3);text-transform:none">· si no hay ninguno: XXXX</span>',null,true)+fi('folio_real',d.folio_real||'','Si no existe ninguno, escribe XXXX')
     +secHdr('Ubicacion del inmueble')
     +'<div class="fg"><label class="lbl">Codigo postal (5 digitos) <span class="req">*</span></label>'
     +'<input class="inp mono" name="inm_cp" value="'+(d.inm_cp||'')+'" placeholder="00000" maxlength="5" '
@@ -16035,7 +16044,7 @@ function generarXML(opId) {
     xml += '            <codigo_postal>'+(op.inm_cp&&op.inm_cp.length===5?op.inm_cp:'00000')+'</codigo_postal>\n';
     xml += '            <dimension_terreno>'+montoXML(op.dim_terreno||'0.00')+'</dimension_terreno>\n';
     xml += '            <dimension_construido>'+montoXML(op.dim_construido||'0.00')+'</dimension_construido>\n';
-    xml += '            <folio_real>'+limXML(op.folio_real||'SIN FOLIO',200)+'</folio_real>\n';
+    xml += '            <folio_real>'+folioRealXML(op.folio_real)+'</folio_real>\n';
     xml += '          </caracteristicas_inmueble>\n';
 
     // Instrumento o contrato
@@ -16230,7 +16239,7 @@ function generarXML_ARI(op, cli, ent) {
   xml += '            <numero_exterior>'+limXML(op.inm_num_ext||'SN',56)+'</numero_exterior>\n';
   if (op.inm_num_int) xml += '            <numero_interior>'+limXML(op.inm_num_int,40)+'</numero_interior>\n';
   xml += '            <codigo_postal>'+((op.inm_cp&&op.inm_cp.length===5)?op.inm_cp:'00000')+'</codigo_postal>\n';
-  xml += '            <folio_real>'+limXML(op.folio_real||'SINFOLIO',200)+'</folio_real>\n';
+  xml += '            <folio_real>'+folioRealXML(op.folio_real)+'</folio_real>\n';
   xml += '          </caracteristicas>\n';
 
   // Liquidaciones ARI — al menos una es requerida por el schema
