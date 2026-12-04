@@ -6967,7 +6967,7 @@ function clientesDelCiclo(cic, clientes) {
 
 function opsDelClienteReval(c, ops, desde, hasta) {
   var d = desde.replace(/-/g, ''), h = hasta.replace(/-/g, '');
-  return (ops || []).filter(function(o){
+  return opsConConyugales(ops || [], c).filter(function(o){
     var mismo = (o.id_cliente_ref && String(o.id_cliente_ref) === String(c.id))
       || (!o.id_cliente_ref && c.num_cliente && String(o.num_cliente) === String(c.num_cliente));
     var f = fechaXML(o.fecha_pago);
@@ -7634,8 +7634,11 @@ function iniciarForm(tipo, datos) {
     return;
   }
   cerrarMo('mo-tipo');
+  // El alta del cónyuge cotitular solo vale para el formulario que la abrió.
+  if (!App._conyugalArmando) App._conyugalAlta = null;
   App._tipoForm = tipo;
   setMain(htmlFormBase(tipo, datos||{}));
+  if (App._conyugalAlta) bannerAltaConyuge();
   setTimeout(function(){ actualizarRazonMx(); iniciarObligatorios(); }, 0);
 }
 
@@ -8906,7 +8909,7 @@ function renderInmuebles(conservar) {
     if (u && !u.estado) u.estado = estadoActoCv(k, []);
     var pct = u && lim ? Math.min(100, Math.round(u.efectivo / lim * 100)) : 0;
     return '<tr data-inm="' + capEsc(k.id) + '">'
-      + '<td style="min-width:220px">' + selectorFraccHtml(k.fraccionamiento, c.entidad_id, 'data-k="fraccionamiento"') + '</td>'
+      + '<td style="min-width:220px">' + selectorFraccHtml(k.fraccionamiento, c.entidad_id, 'data-k="fraccionamiento"') + htmlLigaConyugal(c, k) + '</td>'
       + '<td><input class="inp" data-k="lote" value="' + capEsc(k.lote || '') + '" style="text-transform:uppercase;max-width:110px"></td>'
       + '<td><input class="inp" data-k="precio" type="number" min="0" step="0.01" value="' + capEsc(k.precio || '') + '" placeholder="Sin IVA" style="max-width:140px"></td>'
       + '<td><select class="sel" data-k="moneda_precio"><option value="MXN"' + (k.moneda_precio !== 'USD' ? ' selected' : '') + '>MXN</option><option value="USD"' + (k.moneda_precio === 'USD' ? ' selected' : '') + '>USD</option></select></td>'
@@ -8916,7 +8919,9 @@ function renderInmuebles(conservar) {
       + '<td><input class="inp" data-k="alta" type="date" value="' + capEsc(k.alta || '') + '"></td>'
       + '<td style="font-size:12px">' + (u ? u.ops + (u.ops === 1 ? ' operacion' : ' operaciones') : '…') + '</td>'
       + '<td style="font-size:12px;white-space:nowrap">' + (u ? fmtMXN(u.efectivo) + ' <span style="color:' + (pct >= 100 ? 'var(--rj)' : pct >= 80 ? 'var(--am)' : 'var(--tx3)') + '">(' + pct + '% del limite)</span>' : '…') + '</td>'
-      + '<td>' + (u && u.ops ? '<span style="font-size:11px;color:var(--tx3)" title="Tiene operaciones ligadas">Con operaciones</span>' : '<button class="btn btn-sm" onclick="inmQuitar(' + i + ')">Quitar</button>') + '</td></tr>';
+      + '<td>' + (u && u.ops ? '<span style="font-size:11px;color:var(--tx3)" title="Tiene operaciones ligadas">Con operaciones</span>'
+          : k.conyugal && k.conyugal.id ? '<span style="font-size:11px;color:var(--tx3)" title="Primero desliga al cónyuge">Ligado al cónyuge</span>'
+          : '<button class="btn btn-sm" onclick="inmQuitar(' + i + ')">Quitar</button>') + '</td></tr>';
   }).join('');
   var omision = lista.some(function(k){ return k.por_omision; });
   ct.innerHTML = '<div style="font-size:12px;color:var(--tx2);margin-bottom:8px;line-height:1.6">Cada operacion de compraventa se liga a uno de estos inmuebles. '
@@ -8940,7 +8945,7 @@ function siguienteIdInm(lista) {
 function cargarUsoInmuebles(c) {
   spGet('PLD_Ops_Liq', function(todas){
     var porInm = {};
-    (todas || []).forEach(function(o){
+    opsConConyugales(todas || [], c).forEach(function(o){
       if ((o.fraccion || 'INM') === 'ARI') return;
       var mismo = (c.id && String(o.id_cliente_ref || '') === String(c.id)) || (c.num_cliente && String(o.num_cliente || '') === String(c.num_cliente));
       if (!mismo) return;
@@ -8992,6 +8997,7 @@ function guardarInmuebles() {
     if (!ok || ok.error) { toast('No se pudieron guardar los inmuebles', 'e'); return; }
     Object.assign(c, cambios);
     (App.clientes || []).forEach(function(x){ if (String(x.id) === String(c.id)) Object.assign(x, cambios); });
+    sincronizarConyuges(c);
     toast('Inmuebles guardados', 's');
     renderInmuebles();
   });
@@ -9001,6 +9007,7 @@ function guardarInmuebles() {
 // habla del acto (la compra del inmueble). Las operaciones anteriores sin
 // inmueble cuentan en el primer inmueble del cliente.
 function efectivoCvInmueble(ops, op, cli) {
+  ops = opsConConyugales(ops, cli);
   var inm0 = cli ? (inmueblesDe(cli)[0] || {}).id : '';
   var idDe = function(o){ return String(o.inmueble_id || inm0 || ''); }, k = idDe(op);
   var mismo = function(o){
@@ -9676,6 +9683,318 @@ function textoInmueble(k) {
   return k ? (k.fraccionamiento || k.id) + (k.lote ? ', LOTE ' + k.lote : '') : '';
 }
 function claveInmueble(k) { return scrNorm(k.fraccionamiento || '') + '|' + scrNorm(k.lote || ''); }
+
+// ── Compraventa en régimen conyugal (4 dic 2026) ──
+// Los dos cónyuges son clientes, cada uno con su expediente, pero el acto (la
+// compraventa del lote) es uno solo. El lote de cada expediente guarda la liga
+// al lote del otro: conyugal = { id, num, nombre, inm, principal }, donde inm es
+// el id del lote en el expediente del otro y principal marca el expediente en
+// que nació el acto (ahí vive la alerta del aviso del acto). Las operaciones se
+// registran una sola vez, en el expediente de cualquiera de los dos, ligadas a
+// su lote; opsConConyugales() las presenta también en el del otro cónyuge, con
+// el lote de ese expediente, para el efectivo del art. 32, el estado del acto,
+// los umbrales, el perfil transaccional y la revaloración. El aviso es uno, con
+// los dos cónyuges como personas objeto del aviso.
+var CAMPOS_LOTE_CONYUGAL = ['fraccionamiento', 'lote', 'precio', 'moneda_precio', 'liquidado_fecha'];
+var CAMPOS_PTX_CONYUGAL = CAMPOS_PTX_HIST.filter(function(k){
+  return /^ptx_cv_/.test(k) || ['ptx_monto_max_mensual', 'ptx_inst_alto', 'canal_operacion', 'canal_intermediario'].indexOf(k) >= 0;
+});
+function clientePorId(id) {
+  var r = null;
+  (App.clientes || []).forEach(function(c){ if (!r && String(c.id) === String(id)) r = c; });
+  return r;
+}
+function esPFConyugal(c) { return !!c && (c.tipo === 'PF_MEX' || c.tipo === 'PF_EXT') && c.es_arrendamiento !== 'SI'; }
+function ligasConyugales(c) { return inmueblesDe(c).filter(function(k){ return k.conyugal && k.conyugal.id; }); }
+function nombreConyuge(L) { var o = L && clientePorId(L.id); return o ? nombreCliente(o) : ((L && L.nombre) || ''); }
+// Las operaciones de todas, más las que el cónyuge registró en un lote ligado,
+// presentadas como del cliente cli y de su lote. Conservan el id del registro
+// real (marcar como reportada toca el registro real) y llevan _conyugal_de.
+function opsConConyugales(todas, cli) {
+  var base = todas || [];
+  if (!cli) return base;
+  var ligas = ligasConyugales(cli);
+  if (!ligas.length) return base;
+  var extra = [];
+  base.forEach(function(o){
+    if ((o.fraccion || 'INM') === 'ARI' || o._conyugal_de) return;
+    ligas.forEach(function(k){
+      var L = k.conyugal;
+      var deOtro = String(o.id_cliente_ref || '') === String(L.id)
+        || (!o.id_cliente_ref && L.num && String(o.num_cliente || '') === String(L.num));
+      if (!deOtro) return;
+      var otro = clientePorId(L.id);
+      var inmOtro = String(o.inmueble_id || (otro ? (inmueblesDe(otro)[0] || {}).id : '') || '');
+      if (inmOtro !== String(L.inm)) return;
+      extra.push(Object.assign({}, o, { id_cliente_ref: String(cli.id), num_cliente: cli.num_cliente || '', inmueble_id: String(k.id),
+        _conyugal_de: String(L.id), _conyugal_nombre: nombreConyuge(L) }));
+    });
+  });
+  return extra.length ? base.concat(extra) : base;
+}
+function _inmClon(c) {
+  return JSON.parse(JSON.stringify(inmueblesDe(c))).map(function(k){ delete k.por_omision; delete k.nuevo; return k; });
+}
+function _vacioInm(v) { return v === undefined || v === null || String(v) === ''; }
+function _refrescarCliente(c, cambios) {
+  Object.assign(c, cambios);
+  (App.clientes || []).forEach(function(x){ if (x !== c && String(x.id) === String(c.id)) Object.assign(x, cambios); });
+  if (App.clienteActual && App.clienteActual !== c && String(App.clienteActual.id) === String(c.id)) Object.assign(App.clienteActual, cambios);
+}
+// Liga el lote idInmA del expediente cA con el del cónyuge cB. Si cB no tiene
+// ese lote (idInmB vacío y ningún lote con el mismo fraccionamiento y lote), se
+// le agrega. Los datos del acto (fraccionamiento, lote, precio, moneda, fecha de
+// liquidación) quedan iguales en los dos; si uno no los tiene, toma los del otro.
+function ligarConyugales(cA, idInmA, cB, idInmB, cb) {
+  var fin = function(ok){ if (cb) cb(ok); };
+  if (!esPFConyugal(cA) || !esPFConyugal(cB)) { toast('El régimen conyugal aplica a personas físicas de compraventa', 'w'); return fin(false); }
+  if (String(cA.id) === String(cB.id)) { toast('El cónyuge no puede ser el mismo cliente', 'w'); return fin(false); }
+  if (String(cA.entidad_id || '') !== String(cB.entidad_id || '')) { toast('Los dos expedientes deben ser de la misma entidad', 'w'); return fin(false); }
+  var la = _inmClon(cA), lb = _inmClon(cB);
+  var ka = la.filter(function(k){ return String(k.id) === String(idInmA); })[0];
+  if (!ka) { toast('No se encontró el inmueble del titular', 'e'); return fin(false); }
+  if (ka.conyugal && ka.conyugal.id && String(ka.conyugal.id) !== String(cB.id)) { toast('Ese inmueble ya está ligado con ' + nombreConyuge(ka.conyugal), 'w'); return fin(false); }
+  var kb = idInmB ? lb.filter(function(k){ return String(k.id) === String(idInmB); })[0]
+                  : lb.filter(function(k){ return claveInmueble(k) === claveInmueble(ka); })[0];
+  if (kb && kb.conyugal && kb.conyugal.id && String(kb.conyugal.id) !== String(cA.id)) {
+    toast('En el expediente de ' + nombreCliente(cB) + ' ese inmueble ya está ligado con ' + nombreConyuge(kb.conyugal), 'w'); return fin(false);
+  }
+  if (!kb) { kb = { id: siguienteIdInm(lb), alta: ka.alta || hoy() }; lb.push(kb); }
+  CAMPOS_LOTE_CONYUGAL.forEach(function(f){
+    var v = !_vacioInm(ka[f]) ? ka[f] : kb[f];
+    if (_vacioInm(v)) { delete ka[f]; delete kb[f]; } else { ka[f] = v; kb[f] = v; }
+  });
+  ka.conyugal = { id: String(cB.id), num: cB.num_cliente || '', nombre: nombreCliente(cB), inm: String(kb.id), principal: true };
+  kb.conyugal = { id: String(cA.id), num: cA.num_cliente || '', nombre: nombreCliente(cA), inm: String(ka.id), principal: false };
+  var camA = { inmuebles_cv: la, nombre_fraccionamiento: la[0].fraccionamiento, lote_inmueble: la[0].lote || '', regimen_conyugal: 'SI' };
+  var camB = { inmuebles_cv: lb, nombre_fraccionamiento: lb[0].fraccionamiento, lote_inmueble: lb[0].lote || '', regimen_conyugal: 'SI' };
+  bitCtx({ accion: 'Régimen conyugal: cónyuges ligados', resumen: nombreCliente(cA) + ' y ' + nombreCliente(cB) + ', inmueble ' + textoInmueble(ka) });
+  spPatch('PLD_Clientes', cA.id, camA, function(r1){
+    if (!r1 || r1.error) { toast('No se pudo ligar el inmueble en el expediente de ' + nombreCliente(cA), 'e'); return fin(false); }
+    _refrescarCliente(cA, camA);
+    bitCtx({ accion: 'Régimen conyugal: cónyuges ligados', resumen: nombreCliente(cB) + ' y ' + nombreCliente(cA) + ', inmueble ' + textoInmueble(kb) });
+    spPatch('PLD_Clientes', cB.id, camB, function(r2){
+      if (!r2 || r2.error) { toast('No se pudo ligar el inmueble en el expediente de ' + nombreCliente(cB) + ': repite la vinculación', 'e'); return fin(false); }
+      _refrescarCliente(cB, camB);
+      toast(nombreCliente(cA) + ' y ' + nombreCliente(cB) + ' quedaron ligados al inmueble ' + textoInmueble(ka), 's');
+      fin(true);
+    });
+  });
+}
+function desligarConyuges(idCli, idInm) {
+  var c = clientePorId(idCli); if (!c) return;
+  var k = inmueblesDe(c).filter(function(x){ return String(x.id) === String(idInm); })[0];
+  if (!k || !k.conyugal) return;
+  var L = k.conyugal, otro = clientePorId(L.id);
+  if (!confirm('¿Desligar a ' + nombreConyuge(L) + ' del inmueble ' + textoInmueble(k) + '?\n\nCada expediente conserva el inmueble y sus propias operaciones, pero dejan de verse las del otro cónyuge y el aviso ya no los incluye juntos.')) return;
+  var quitar = function(cli, idK, sigue){
+    var l = _inmClon(cli);
+    l.forEach(function(x){ if (String(x.id) === String(idK)) delete x.conyugal; });
+    var cam = { inmuebles_cv: l };
+    if (!l.some(function(x){ return x.conyugal && x.conyugal.id; })) cam.regimen_conyugal = 'NO';
+    bitCtx({ accion: 'Régimen conyugal: cónyuges desligados', resumen: nombreCliente(cli) + ', inmueble ' + textoInmueble(k) });
+    spPatch('PLD_Clientes', cli.id, cam, function(r){
+      if (!r || r.error) { toast('No se pudo desligar en el expediente de ' + nombreCliente(cli), 'e'); return; }
+      _refrescarCliente(cli, cam); sigue();
+    });
+  };
+  quitar(c, k.id, function(){
+    var listo = function(){ toast('Cónyuges desligados', 's'); if (App.clienteActual && String(App.clienteActual.id) === String(c.id)) renderFicha(App.clienteActual); };
+    if (otro) quitar(otro, L.inm, listo); else listo();
+  });
+}
+// Después de guardar un expediente o sus inmuebles: los datos del acto pasan al
+// lote ligado del cónyuge. El perfil transaccional no se copia (cambiarlo exige
+// recalcular el riesgo del otro expediente): se avisa para actualizarlo allá.
+function sincronizarConyuges(c, antes) {
+  if (!esPFConyugal(c)) return;
+  var porOtro = {};
+  ligasConyugales(c).forEach(function(k){ (porOtro[k.conyugal.id] = porOtro[k.conyugal.id] || []).push(k); });
+  Object.keys(porOtro).forEach(function(id){
+    var otro = clientePorId(id); if (!otro) return;
+    var lista = _inmClon(otro), hubo = false;
+    porOtro[id].forEach(function(k){
+      var j = lista.filter(function(x){ return String(x.id) === String(k.conyugal.inm); })[0];
+      if (!j) return;
+      CAMPOS_LOTE_CONYUGAL.forEach(function(f){
+        var v = _vacioInm(k[f]) ? '' : k[f], w = _vacioInm(j[f]) ? '' : j[f];
+        if (String(v) !== String(w)) { if (v === '') delete j[f]; else j[f] = v; hubo = true; }
+      });
+    });
+    if (hubo) {
+      var cam = { inmuebles_cv: lista, nombre_fraccionamiento: lista[0].fraccionamiento, lote_inmueble: lista[0].lote || '' };
+      bitCtx({ accion: 'Régimen conyugal: inmueble sincronizado', resumen: 'Datos del acto copiados del expediente de ' + nombreCliente(c) });
+      spPatch('PLD_Clientes', otro.id, cam, function(r){ if (r && !r.error) _refrescarCliente(otro, cam); });
+    }
+    if (antes && cambiosPerfilTx(antes, c).some(function(f){ return CAMPOS_PTX_CONYUGAL.indexOf(f) >= 0; }))
+      setTimeout(function(){ toast('Cambió el perfil transaccional: actualízalo también en el expediente de ' + nombreCliente(otro) + ', su cónyuge cotitular', 'w'); }, 800);
+  });
+}
+// Campos del perfil compartido en que difieren los dos cónyuges.
+function difPerfilConyuge(c, otro) {
+  return CAMPOS_PTX_CONYUGAL.filter(function(f){
+    return String(_vacioInm(c[f]) ? '' : c[f]) !== String(_vacioInm(otro[f]) ? '' : otro[f]);
+  });
+}
+function htmlPillConyugal(c) {
+  if (!esPFConyugal(c)) return '';
+  var ligas = ligasConyugales(c);
+  if (!ligas.length) {
+    if (c.regimen_conyugal !== 'SI') return '';
+    var k0 = inmueblesDe(c)[0] || {};
+    return '<span class="pill p-am" style="cursor:pointer" title="Compra en régimen conyugal: falta dar de alta o vincular al cónyuge cotitular" onclick="ofrecerConyuge(\'' + capEsc(c.id) + '\',\'' + capEsc(k0.id || '') + '\')">Falta el cónyuge cotitular</span>';
+  }
+  var vistos = {};
+  return ligas.map(function(k){
+    var L = k.conyugal; if (vistos[L.id]) return ''; vistos[L.id] = 1;
+    var otro = clientePorId(L.id), dif = otro ? difPerfilConyuge(c, otro) : [];
+    return '<span class="pill p-gr" style="cursor:pointer" title="Compra en régimen conyugal: abrir el expediente del cónyuge" onclick="abrirFicha(\'' + capEsc(L.id) + '\')">Régimen conyugal con ' + capEsc(nombreConyuge(L)) + '</span>'
+      + (dif.length ? '<span class="pill p-am" title="Difiere en: ' + capEsc(dif.map(function(f){ return ETQ_PTX_HIST[f] || f; }).join(', ')) + '">Perfil transaccional distinto al del cónyuge</span>' : '');
+  }).join('');
+}
+function htmlLigaConyugal(c, k) {
+  if (!esPFConyugal(c)) return '';
+  if (k.conyugal && k.conyugal.id) {
+    var L = k.conyugal;
+    return '<div style="font-size:11px;margin-top:4px;color:var(--tx2)">Régimen conyugal con '
+      + '<a href="#" onclick="abrirFicha(\'' + capEsc(L.id) + '\');return false">' + capEsc(nombreConyuge(L)) + (L.num ? ' (#' + capEsc(nStr(L.num)) + ')' : '') + '</a>'
+      + ' · <a href="#" style="color:var(--tx3)" onclick="desligarConyuges(\'' + capEsc(c.id) + '\',\'' + capEsc(k.id) + '\');return false">Desligar</a></div>';
+  }
+  if (k.nuevo) return '';
+  return '<div style="margin-top:4px"><button type="button" class="btn btn-xs" onclick="ofrecerConyuge(\'' + capEsc(c.id) + '\',\'' + capEsc(k.id) + '\')">Agregar cónyuge cotitular</button></div>';
+}
+function htmlRegimenConyugal(d) {
+  var visCV = d.es_arrendamiento === 'SI' ? 'display:none' : '';
+  return '<div class="fg cv-campo" style="' + visCV + '"><label class="lbl">Compra en régimen conyugal</label>'
+    + '<select class="sel" name="regimen_conyugal"><option value="NO">No</option>'
+    + '<option value="SI"' + (d.regimen_conyugal === 'SI' ? ' selected' : '') + '>Sí: el cónyuge también es titular del inmueble</option></select>'
+    + '<span class="fhint">Al guardar se da de alta o se vincula al cónyuge, con su propio expediente, en el mismo inmueble y la misma operación.</span></div>';
+}
+function _moConyuge() {
+  var m = document.getElementById('mo-conyuge');
+  if (!m) {
+    m = document.createElement('div'); m.className = 'mo-bg'; m.id = 'mo-conyuge';
+    m.innerHTML = '<div class="mo"><div class="mo-h"><span class="mo-t" id="mo-conyuge-t"></span><button class="btn btn-sm" onclick="cerrarMo(\'mo-conyuge\')">X</button></div><div class="mo-b" id="mo-conyuge-b"></div></div>';
+    document.body.appendChild(m);
+  }
+  return m;
+}
+// Alta o vinculación del cónyuge cotitular del inmueble idInm del cliente idCli.
+function ofrecerConyuge(idCli, idInm) {
+  var c = clientePorId(idCli);
+  if (!esPFConyugal(c)) { toast('El régimen conyugal aplica a personas físicas de compraventa', 'w'); return; }
+  var inm = inmueblesDe(c).filter(function(k){ return String(k.id) === String(idInm); })[0] || inmueblesDe(c)[0];
+  if (inm.conyugal && inm.conyugal.id) { toast('Ese inmueble ya está ligado con ' + nombreConyuge(inm.conyugal), 'i'); return; }
+  var cands = (App.clientes || []).filter(function(x){
+    return esPFConyugal(x) && String(x.id) !== String(c.id) && String(x.entidad_id || '') === String(c.entidad_id || '');
+  }).sort(function(a, b){ return nombreCliente(a).localeCompare(nombreCliente(b)); });
+  _moConyuge();
+  document.getElementById('mo-conyuge-t').textContent = 'Cónyuge cotitular — ' + textoInmueble(inm);
+  document.getElementById('mo-conyuge-b').innerHTML =
+    '<p style="font-size:13px;color:var(--tx2);margin-bottom:12px;line-height:1.6">' + capEsc(nombreCliente(c)) + ' compra en régimen conyugal. '
+    + 'El cónyuge es cliente con su propio expediente y queda ligado a este mismo inmueble: las operaciones del inmueble se ven en los dos expedientes y el aviso incluye a los dos.</p>'
+    + '<div style="font-size:12px;font-weight:600;color:var(--tx2);margin-bottom:6px">Dar de alta al cónyuge</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">'
+    + '<button class="btn btn-p btn-sm" onclick="abrirAltaConyuge(\'' + capEsc(c.id) + '\',\'' + capEsc(inm.id) + '\',\'PF_MEX\')">Persona física mexicana</button>'
+    + '<button class="btn btn-p btn-sm" onclick="abrirAltaConyuge(\'' + capEsc(c.id) + '\',\'' + capEsc(inm.id) + '\',\'PF_EXT\')">Persona física extranjera</button></div>'
+    + '<div style="font-size:12px;font-weight:600;color:var(--tx2);margin-bottom:6px">O vincular a un cliente que ya tiene expediente</div>'
+    + (cands.length
+        ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><select class="sel" id="conyuge-existente" style="flex:1;min-width:240px"><option value="">-- Selecciona al cónyuge --</option>'
+          + cands.map(function(x){ return '<option value="' + capEsc(x.id) + '">' + capEsc(nombreCliente(x)) + ' (#' + capEsc(nStr(x.num_cliente)) + ')</option>'; }).join('')
+          + '</select><button class="btn btn-sm" onclick="vincularConyugeSel(\'' + capEsc(c.id) + '\',\'' + capEsc(inm.id) + '\')">Vincular</button></div>'
+          + '<div style="font-size:11px;color:var(--tx3);margin-bottom:12px">Si ese expediente no tiene este inmueble, se le agrega. Su perfil transaccional no se modifica.</div>'
+        : '<div style="font-size:12px;color:var(--tx3);margin-bottom:12px">No hay otras personas físicas de compraventa en esta entidad.</div>')
+    + '<div style="display:flex;justify-content:flex-end"><button class="btn btn-sm" onclick="cerrarMo(\'mo-conyuge\')">Más tarde</button></div>';
+  abrirMo('mo-conyuge');
+}
+function vincularConyugeSel(idCli, idInm) {
+  var sel = document.getElementById('conyuge-existente'), b = sel && clientePorId(sel.value), a = clientePorId(idCli);
+  if (!b) { toast('Selecciona al cónyuge', 'w'); return; }
+  if (document.getElementById('mo-conyuge')) cerrarMo('mo-conyuge');
+  ligarConyugales(a, idInm, b, null, function(ok){ if (ok && App.clienteActual && String(App.clienteActual.id) === String(a.id)) renderFicha(App.clienteActual); });
+}
+function abrirAltaConyuge(idCli, idInm, tipo) {
+  var c = clientePorId(idCli); if (!c) return;
+  if (!App.entidadActual || String(App.entidadActual.id) !== String(c.entidad_id || '')) {
+    toast('Cambia a la entidad ' + (c.entidad_nombre || c.entidad_id || '') + ' para dar de alta al cónyuge', 'w'); return;
+  }
+  var inm = inmueblesDe(c).filter(function(k){ return String(k.id) === String(idInm); })[0] || inmueblesDe(c)[0];
+  var pre = { es_arrendamiento: 'NO', nombre_fraccionamiento: inm.fraccionamiento, lote_inmueble: inm.lote || '',
+              regimen_conyugal: 'SI', asesor_id: c.asesor_id || '' };
+  CAMPOS_PTX_CONYUGAL.forEach(function(k){ if (!_vacioInm(c[k])) pre[k] = c[k]; });
+  if (document.getElementById('mo-conyuge')) cerrarMo('mo-conyuge');
+  App._conyugalAlta = { id: String(c.id), inm: String(inm.id), nombre: nombreCliente(c), inmTxt: textoInmueble(inm) };
+  App._conyugalArmando = true;
+  try { iniciarForm(tipo, pre); } finally { App._conyugalArmando = false; }
+}
+function bannerAltaConyuge() {
+  var a = App._conyugalAlta, frm = document.getElementById('frm');
+  if (!a || !frm || document.getElementById('banner-conyuge')) return;
+  var d = document.createElement('div');
+  d.className = 'alerta-banner'; d.id = 'banner-conyuge';
+  d.innerHTML = '<span>Alta del cónyuge cotitular de <strong>' + capEsc(a.nombre) + '</strong> en el inmueble <strong>' + capEsc(a.inmTxt) + '</strong>. '
+    + 'El inmueble y el perfil transaccional se tomaron de su expediente. Al guardar, los dos expedientes quedan ligados a la misma operación.</span> '
+    + '<button type="button" class="btn btn-sm" onclick="copiarDomicilioConyuge()">Copiar domicilio de ' + capEsc(a.nombre) + '</button>';
+  frm.parentNode.insertBefore(d, frm);
+}
+function copiarDomicilioConyuge() {
+  var a = App._conyugalAlta, c = a && clientePorId(a.id), frm = document.getElementById('frm');
+  if (!c || !frm) return;
+  // El domicilio en México de una persona extranjera lleva el prefijo mx_; el
+  // de una mexicana, ninguno. Se busca el mismo campo con o sin ese prefijo.
+  var tieneMx = c.tipo !== 'PF_EXT' || c.tiene_dom_mx === 'SI';
+  var valorDe = function(nm){
+    if (!_vacioInm(c[nm])) return c[nm];
+    if (!tieneMx) return '';
+    if (/^mx_/.test(nm) && !_vacioInm(c[nm.slice(3)])) return c[nm.slice(3)];
+    if (!/^(mx_|res_|db_)/.test(nm) && !_vacioInm(c['mx_' + nm])) return c['mx_' + nm];
+    return '';
+  };
+  var n = 0, sw = frm.querySelector('[name="tiene_dom_mx"]');
+  if (sw && tieneMx && sw.value !== 'SI') { sw.value = 'SI'; sw.dispatchEvent(new Event('change', { bubbles: true })); }
+  frm.querySelectorAll('.card').forEach(function(card){
+    var t = card.querySelector('.card-t');
+    if (!t || !/^Domicilio/i.test(t.textContent.trim())) return;
+    card.querySelectorAll('[name]').forEach(function(el){
+      if (el.name === 'tiene_dom_mx') return;
+      var v = valorDe(el.name);
+      if (_vacioInm(v)) return;
+      el.value = v; n++;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+  toast(n ? 'Domicilio copiado: revísalo' : 'El expediente de ' + a.nombre + ' no tiene domicilio capturado', n ? 's' : 'w');
+}
+// Después de crear un expediente: si es el alta del cónyuge, se ligan los dos
+// lotes (y se devuelve true: sigue() se llama al terminar); si es el titular y
+// declaró régimen conyugal, se ofrece dar de alta o vincular al cónyuge.
+function trasAltaConyugal(item, sigue) {
+  var pend = App._conyugalAlta; App._conyugalAlta = null;
+  if (!esPFConyugal(item)) return false;
+  if (!(App.clientes || []).some(function(x){ return String(x.id) === String(item.id); })) App.clientes.push(item);
+  var a = pend ? clientePorId(pend.id) : null;
+  if (a) {
+    ligarConyugales(a, pend.inm, item, (inmueblesDe(item)[0] || {}).id, function(){ sigue(); });
+    return true;
+  }
+  if (item.regimen_conyugal === 'SI') setTimeout(function(){ ofrecerConyuge(item.id, (inmueblesDe(item)[0] || {}).id); }, 700);
+  return false;
+}
+// Una operación en un lote ligado: los umbrales, la debida diligencia reforzada
+// y el perfil transaccional también se revisan en el expediente del cónyuge.
+function verificarConyugeOp(cli, op, cb) {
+  var fin = function(){ if (cb) cb(); };
+  if (!cli || !op || (op.fraccion || 'INM') === 'ARI') return fin();
+  var k = inmueblesDe(cli).filter(function(x){ return String(x.id) === inmuebleIdOp(op, cli); })[0];
+  var L = k && k.conyugal, otro = L && L.id ? clientePorId(L.id) : null;
+  if (!otro) return fin();
+  var opOtro = Object.assign({}, op, { id_cliente_ref: String(otro.id), num_cliente: otro.num_cliente || '', inmueble_id: String(L.inm) });
+  var numO = String(otro.num_cliente || ''), nomO = nombreCliente(otro);
+  verificarUmbralesCliente(String(otro.id), nomO, numO, 'INM', opExcluida(op) ? 0 : op.subtotal_mxn, op.fecha_pago, op.id || null, function(){
+    alertaDDROperacion(String(otro.id), opOtro);
+    verificarPerfilTransaccional(String(otro.id), nomO, numO, op.fecha_pago, fin);
+  }, opOtro);
+}
 // El inmueble que escribe una fila de Excel: su id, su texto completo
 // ("FRACC. LAS PALMAS, LOTE 12") o el fraccionamiento si ahi solo hay uno.
 // Sin texto, el unico inmueble del cliente.
@@ -9869,6 +10188,7 @@ function htmlFormPF_MEX(d) {
     +fg('Fecha de baja',null,false)+fi('fecha_baja',d.fecha_baja||'','Dejar vacio si no aplica')
     +fg('Asesor comercial responsable',null,false)+'<select class="sel" name="asesor_id"><option value="">-- Sin asignar --</option>'+ASESORES.map(function(a){ return '<option value="'+a.id+'"'+(a.id===d.asesor_id?' selected':'')+'>'+a.nombre+'</option>'; }).join('')+'</select></div>'
     +htmlArrendamiento(d)
+    +htmlRegimenConyugal(d)
     +'</div></div>'
     +'<div class="card"><div class="card-h"><span class="card-t">Identificacion - Persona fisica mexicana (Anexo 3)</span></div>'
     +htmlIdPF(d,'',true)
@@ -9909,6 +10229,7 @@ function htmlFormPF_EXT(d) {
     +fg('Fecha de baja',null,false)+fi('fecha_baja',d.fecha_baja||'','')
     +fg('Asesor comercial responsable',null,false)+'<select class="sel" name="asesor_id">'+htmlSelectAsesores(d.asesor_id||'')+'</select></div>'
     +htmlArrendamiento(d)
+    +htmlRegimenConyugal(d)
     +'</div></div>'
     +'<div class="card"><div class="card-h"><span class="card-t">Identificacion - Persona fisica extranjera (Anexo 5)</span></div>'
     +htmlIdPF(d,'',false)
@@ -10863,6 +11184,17 @@ function clientePorRFC(rfc, entId, idExcluir, lista) {
 // duplicarlo se ofrece abrir su expediente y agregar el inmueble capturado
 // (nuevo fraccionamiento o nuevo lote) en la pestana Inmuebles.
 function ofrecerNuevoInmueble(datos, dup) {
+  // Alta del cónyuge cotitular que ya tiene expediente: se liga ese expediente.
+  if (App._conyugalAlta) {
+    var pc = App._conyugalAlta, ac = clientePorId(pc.id);
+    if (!esPFConyugal(dup)) { alert(_msgDupRFC(datos.rfc, dup) + '\n\nEse expediente no es de una persona física de compraventa: no se puede ligar como cónyuge.'); return; }
+    if (ac && confirm(_msgDupRFC(datos.rfc, dup) + '\n\n¿Ligarlo como cónyuge cotitular de ' + pc.nombre + ' en el inmueble ' + pc.inmTxt + '? Si su expediente no tiene ese inmueble, se le agrega.')) {
+      App._conyugalAlta = null;
+      if (!(App.clientes || []).some(function(x){ return String(x.id) === String(dup.id); })) App.clientes.push(dup);
+      ligarConyugales(ac, pc.inm, dup, null, function(ok){ if (ok) abrirFicha(ac.id); });
+    }
+    return;
+  }
   if (datos.es_arrendamiento === 'SI') { alert(_msgDupRFC(datos.rfc, dup)); return; }
   var conInm = !!String(datos.nombre_fraccionamiento || '').trim();
   var inm = inmueblePorOmision(datos);
@@ -11101,6 +11433,7 @@ function submitCliente(tipo, idEx) {
         if (r) {
           datos.id = String(idEx);
           registrarEdicionRiesgo(_orig, datos);
+          sincronizarConyuges(datos, _orig);
           if (!enTelefono) subirConstanciaScreening(datos);   // re-cotejo: nueva constancia de busqueda
           if (scrDiferido) {
             toast('Expediente guardado como PROSPECTO: se cotejara contra las listas desde la computadora del administrador', 'w');
@@ -11133,7 +11466,7 @@ function submitCliente(tipo, idEx) {
           } else {
             toast('Expediente #'+item.num_cliente+' creado correctamente', 's');
           }
-          pgClientes();
+          if (!trasAltaConyugal(item, pgClientes)) pgClientes();
         }
       });
     }
@@ -11312,6 +11645,7 @@ function renderFicha(c) {
     +((['Activo','Familiar','Relacionado a PEP'].indexOf(c.estatus_pep||'')>=0)?'<span class="pill p-mo">PEP: '+c.estatus_pep+(c.pep_origen==='listas'?' (confirmado en listas)':'')+'</span>':'')
     +(c.scr_pendiente?'<span class="pill p-am" title="Capturado en telefono el '+capEsc(c.scr_pendiente.desde||'')+'; se coteja en la sesion del administrador">Pendiente de screening</span>':'')
     +(c.bloqueo_scr?'<span class="pill p-rj">Bloqueado por lista de sanciones</span>':'')
+    +htmlPillConyugal(c)
     +'</div>'
     +'<div class="psub">'+labelTipo(c.tipo)+' - '+(c.entidad_nombre||c.entidad_id||'')
     +' - Alta: '+String(c.fecha_alta||'-').substring(0,10)+(c.fecha_baja?' - Baja: '+String(c.fecha_baja).substring(0,10):'')
@@ -11864,7 +12198,7 @@ function renderOpsCliente() {
 
   spGet('PLD_Ops_Liq', function(todas) {
     // Filtrar por este cliente (por id o por num_cliente)
-    var ops = todas.filter(function(o) {
+    var ops = opsConConyugales(todas, c).filter(function(o) {
       return (c.id && o.id_cliente_ref === c.id) ||
              (c.num_cliente && String(o.num_cliente) === String(c.num_cliente));
     });
@@ -11941,7 +12275,8 @@ function renderOpsCliente() {
           +'<td>'+(fp?fp.desc:o.forma_pago||'-')+'</td>'
           +'<td>'+(mo?mo.desc:o.moneda||'-')+'</td>'
           +'<td style="font-size:12px">'+(o.pagador==='TERCERO' ? 'Tercero: '+capEsc(o.tercero_nombre||'') : o.pagador==='CLIENTE' ? 'Cliente' : '<span style="color:var(--tx3)">Sin dato</span>')
-          +((o.contrato_desc || o.inmueble_desc) ? '<div style="font-size:11px;color:var(--tx3)">'+capEsc(o.contrato_desc || o.inmueble_desc)+'</div>' : '')+'</td>'
+          +((o.contrato_desc || o.inmueble_desc) ? '<div style="font-size:11px;color:var(--tx3)">'+capEsc(o.contrato_desc || o.inmueble_desc)+'</div>' : '')
+          +(o._conyugal_de ? '<div style="font-size:11px;color:var(--az)">Registrada en el expediente de '+capEsc(o._conyugal_nombre)+' (régimen conyugal)</div>' : '')+'</td>'
           +'<td style="font-weight:500;text-align:right">$'+subtotalOpMXN(o).toLocaleString('es-MX', {minimumFractionDigits:2, maximumFractionDigits:2})
           +(esMonedaExtranjera(o) ? '<div style="font-size:11px;font-weight:400;color:var(--tx3)">'+fmtMonedaOrig(o.subtotal!==undefined&&o.subtotal!==''?o.subtotal:o.monto, o.moneda)+'</div>' : '')+'</td>'
           +'<td>'+badgeOp+'</td>'
@@ -13368,7 +13703,7 @@ function marcarOpsReportadasDeAlerta(alerta, folio) {
     var hace6m = new Date(ahora.getFullYear(), ahora.getMonth() - 6, ahora.getDate());
     var fraccion = alerta.fraccion || 'INM';
 
-    var opsAMarcar = todasOps.filter(function(o) {
+    var opsAMarcar = opsConConyugales(todasOps, clientePorId(alerta.id_cliente_ref)).filter(function(o) {
       if (o.reportada === true) return false; // ya reportada, no tocar
       if (opExcluida(o)) return false;          // devuelta: no va en el aviso
 
@@ -13623,7 +13958,7 @@ function crearAvisoDesdeAlerta(alertaId) {
     spGet('PLD_Ops_Liq', function(listaOps) {
       var ahora = new Date();
       var hace6m = new Date(ahora.getFullYear(), ahora.getMonth()-6, ahora.getDate());
-      var opsCliente = listaOps.filter(function(o) {
+      var opsCliente = (a.aviso24 ? listaOps : opsConConyugales(listaOps, cli)).filter(function(o) {
         // Aviso de 24 horas: solo la operacion que lo origino, si la hubo.
         if (a.aviso24) return !!a.op_ref && String(o.id) === String(a.op_ref);
         var mismoCliente = (cli && o.id_cliente_ref===cli.id) ||
@@ -13638,6 +13973,12 @@ function crearAvisoDesdeAlerta(alertaId) {
 
       // Guardar IDs de las ops que se incluirán en este aviso para marcarlas al guardar
       App._opsPendientesReportar = opsCliente.map(function(o){ return o.id; }).filter(Boolean);
+      // Régimen conyugal: si los pagos son de un inmueble ligado, el cónyuge
+      // también es persona objeto del aviso.
+      var cotitular = '';
+      if (cli && fraccion !== 'ARI') ligasConyugales(cli).forEach(function(k){
+        if (!cotitular && opsCliente.some(function(o){ return inmuebleIdOp(o, cli) === String(k.id); })) cotitular = String(k.conyugal.id);
+      });
 
       // Fecha del acto u operacion para el aviso (de ella sale el mes que se
       // reporta): Fr. V, la fecha en que el acto quedo liquidado (art. 24 Bis
@@ -13656,6 +13997,7 @@ function crearAvisoDesdeAlerta(alertaId) {
         fraccion: fraccion,
         id_cliente_ref: cli ? cli.id : (a.id_cliente_ref||''),
         nombre_cliente: cli ? nombreCliente(cli) : (a.nombre_cliente||''),
+        cotitular_ref: cotitular,
         // Aviso por umbral: 100 "Sin alerta" (el aviso se debe al monto, no a una
         // senal de alerta). Aviso de 24 horas: 9999 persona en lista; 3105 sospecha o indicios.
         tipo_alerta: a.aviso24 ? (a.motivo_24h === 'LISTA' ? '9999' : '3105') : '100',
@@ -15164,6 +15506,12 @@ function nuevaOpForm(datos, fraccion) {
       }).join('')
     +'</select>'
     +'<span class="fhint">Los avisos solo aplican a clientes ya registrados y operando. Los datos de identificacion, domicilio y dueno beneficiario se toman del expediente al generar el XML.</span></div>'
+    +(esARI ? '' : '<div class="fg full"><label class="lbl">Cónyuge cotitular (régimen conyugal)</label>'
+      +'<select class="sel" name="cotitular_ref"><option value="">-- Ninguno --</option>'
+      +App.clientes.filter(esPFConyugal).map(function(c){
+          return '<option value="'+capEsc(c.id)+'"'+(String(c.id)===String(d.cotitular_ref||'')?' selected':'')+'>'+capEsc(nombreCliente(c))+' (#'+capEsc(nStr(c.num_cliente))+')</option>';
+        }).join('')
+      +'</select><span class="fhint">Compra en régimen conyugal: el aviso incluye a los dos cónyuges como personas objeto del aviso. Se llena solo cuando el aviso nace de la alerta de un inmueble ligado.</span></div>')
     +(esARI ? '' : fg('Figura del cliente en la operacion',null,true)+'<select class="sel" name="figura_cliente">'+optsC(FIGURA_CLIENTE,d.figura_cliente||'')+'</select></div>')
     +(esARI ? '' : fg('Figura del sujeto obligado (SO)',null,true)+'<select class="sel" name="figura_so">'+optsC(FIGURA_SO,d.figura_so||'')+'</select></div>')
     +'</div></div>'
@@ -15341,6 +15689,7 @@ function submitOp(idEx, estatus) {
   var cli = null;
   App.clientes.forEach(function(c){ if(c.id===d.id_cliente_ref) cli=c; });
   if (!cli) { toast('El cliente seleccionado no se encontro en el expediente. Vuelve a seleccionarlo.','e'); return; }
+  if (d.cotitular_ref && String(d.cotitular_ref) === String(d.id_cliente_ref)) { toast('El cónyuge cotitular no puede ser el mismo cliente del aviso','e'); return; }
   d.nombre_cliente = (cli.tipo==='PM_MEX'||cli.tipo==='PM_SIMP') ? cli.razon_social
     : [cli.nombre,cli.ap_pat,cli.ap_mat].filter(Boolean).join(' ');
   d.cliente_tipo = cli.tipo;
@@ -15467,6 +15816,12 @@ function generarXML(opId) {
     if (cli && normPais(cli.pais_dom||'MEXICO')==='MEXICO' && !/^\d{5}$/.test(String(cli.cp||''))) {
       toast('El codigo postal del domicilio del cliente no es valido (5 digitos). Corrigelo en el expediente.','e'); return;
     }
+    // Régimen conyugal: el cónyuge cotitular también va como persona objeto del aviso.
+    var cliCot = op.cotitular_ref ? clientePorId(op.cotitular_ref) : null;
+    if (op.cotitular_ref && !cliCot) { toast('No se encontro el expediente del cónyuge cotitular. Vuelve a seleccionarlo en el aviso.','e'); return; }
+    if (cliCot && normPais(cliCot.pais_dom||'MEXICO')==='MEXICO' && !/^\d{5}$/.test(String(cliCot.cp||''))) {
+      toast('El codigo postal del domicilio del cónyuge cotitular no es valido (5 digitos). Corrigelo en su expediente.','e'); return;
+    }
     // #6 La figura del cliente no puede ser igual a la del sujeto obligado (VC3714R1)
     if (op.figura_cliente && op.figura_so && op.figura_cliente === op.figura_so) {
       toast('La figura del cliente no puede ser igual a la del sujeto obligado.','e'); return;
@@ -15541,6 +15896,23 @@ function generarXML(opId) {
       }
     }
     xml += '      </persona_aviso>\n';
+    // El XSD permite varias <persona_aviso> (maxOccurs unbounded): en régimen
+    // conyugal va también el cónyuge cotitular, antes de los dueños beneficiarios.
+    if (cliCot) {
+      xml += '      <persona_aviso>\n';
+      xml += '        <tipo_persona>\n';
+      xml += xmlPersona(cliCot, op);
+      xml += '        </tipo_persona>\n';
+      xml += xmlDomicilio(cliCot);
+      if (cliCot.telefono) {
+        xml += '        <telefono>\n';
+        xml += '          <clave_pais>'+(cliCot.tel_clave_pais||'MX')+'</clave_pais>\n';
+        xml += '          <numero_telefono>'+String(cliCot.telefono||'').replace(/[^0-9]/g,'').substring(0,12)+'</numero_telefono>\n';
+        if (cliCot.email) xml += '          <correo_electronico>'+String(cliCot.email).toUpperCase()+'</correo_electronico>\n';
+        xml += '        </telefono>\n';
+      }
+      xml += '      </persona_aviso>\n';
+    }
 
     // Dueños beneficiarios / beneficiarios controladores.
     // El XSD permite múltiples <dueno_beneficiario> (maxOccurs unbounded).
@@ -15594,6 +15966,21 @@ function generarXML(opId) {
       xml += '        </tipo_persona>\n';
       xml += '      </dueno_beneficiario>\n';
       }
+    }
+
+    // Dueño beneficiario que declaró el cónyuge cotitular (persona física).
+    if (cliCot && cliCot.tiene_dueno_ben==='SI' && cliCot.db_nombre && !dbNames[_dbKey(cliCot.db_nombre, cliCot.db_ap_pat)]) {
+      dbNames[_dbKey(cliCot.db_nombre, cliCot.db_ap_pat)] = 1;
+      xml += '      <dueno_beneficiario>\n        <tipo_persona>\n          <persona_fisica>\n';
+      xml += '            <nombre>'+limNombre(cliCot.db_nombre,200,'X')+'</nombre>\n';
+      xml += '            <apellido_paterno>'+limNombre(cliCot.db_ap_pat,200,'XXXX')+'</apellido_paterno>\n';
+      xml += '            <apellido_materno>'+limNombre(cliCot.db_ap_mat,200,'XXXX')+'</apellido_materno>\n';
+      if (cliCot.db_fecha_nac) xml += '            <fecha_nacimiento>'+fechaXML(cliCot.db_fecha_nac)+'</fecha_nacimiento>\n';
+      if (cliCot.db_rfc) xml += '            <rfc>'+limXML(cliCot.db_rfc,13)+'</rfc>\n';
+      if (cliCot.db_curp) xml += '            <curp>'+limXML(cliCot.db_curp,18)+'</curp>\n';
+      if (cliCot.db_pais_nac_iso||cliCot.db_pais_nac2)
+        xml += '            <pais_nacionalidad>'+(cliCot.db_pais_nac_iso||paisISO(cliCot.db_pais_nac2||'Mexico'))+'</pais_nacionalidad>\n';
+      xml += '          </persona_fisica>\n        </tipo_persona>\n      </dueno_beneficiario>\n';
     }
 
     // Detalle operaciones
@@ -16460,7 +16847,7 @@ function verificarUmbralesCliente(idCli, nomCli, numCli, fraccion, nuevaMonto, n
   var fin = function(){ if (cb) cb(); };
   if (!idCli && !numCli) { fin(); return; }
   spGet('PLD_Ops_Liq', function(todas) {
-    var delCliente = (todas || []).filter(function(o) {
+    var delCliente = opsConConyugales(todas || [], cli).filter(function(o) {
       if (idNuevoItem && String(o.id) === String(idNuevoItem)) return false;   // se agrega abajo, con los datos guardados
       var mismo = (idCli && o.id_cliente_ref === idCli) || (numCli && String(o.num_cliente) === String(numCli));
       return mismo && (o.fraccion || 'INM') === fraccion && !opExcluida(o);
@@ -16492,13 +16879,17 @@ function verificarUmbralesCliente(idCli, nomCli, numCli, fraccion, nuevaMonto, n
       // Acto individual: precio de 8,025 UMA o mas y liquidado.
       if (actual.precio_mxn >= L_INM) {
         var pend = noRep(actual.ops);
-        if (pend.length) {
+        // Régimen conyugal: el acto es uno; su alerta (y su aviso, con los dos
+        // cónyuges) vive en el expediente principal.
+        var Lc = actual.inm.conyugal && actual.inm.conyugal.id ? actual.inm.conyugal : null;
+        if (pend.length && !(Lc && !Lc.principal)) {
           crearAlertaUmbral(Object.assign({}, base, {
             tipo: 'Aviso Fr.V: compraventa liquidada', nivel: 'Alto',
             grupo_id: 'ACTO:' + actual.inm.id, grupo_desc: desc,
             descripcion: 'La compraventa del ' + desc + ' quedo liquidada el ' + actual.fecha_liq + (actual.manual ? ' (fecha capturada por el oficial)' : '')
               + '. Precio pactado sin IVA: ' + fmtPrecioActo(actual) + ', igual o superior a 8,025 UMA (' + fmtMXN(L_INM) + '). '
-              + 'Fecha del aviso: la de liquidacion (art. 24 Bis fr. III de las Reglas). ' + pend.length + (pend.length === 1 ? ' pago' : ' pagos') + ' por reportar.' + nota,
+              + 'Fecha del aviso: la de liquidacion (art. 24 Bis fr. III de las Reglas). ' + pend.length + (pend.length === 1 ? ' pago' : ' pagos') + ' por reportar.' + nota
+              + (Lc ? ' Compra en régimen conyugal con ' + nombreConyuge(Lc) + ': el aviso incluye a los dos.' : ''),
             monto_acumulado: actual.precio_mxn, monto_umbral: L_INM, num_operaciones: pend.length,
             ops_umbral: ids(pend), ventana_desde: fechaOpUmbral(pend[0]), ventana_hasta: actual.fecha_liq
           }));
@@ -17701,6 +18092,7 @@ function verificarPerfilTransaccional(idCli, nomCli, numCli, fechaOp, cb) {
   });
 
   spGet('PLD_Ops_Liq', function(todas) {
+    todas = opsConConyugales(todas || [], cli);
     var ops = (todas||[]).filter(function(o){
       var mismo = (idCli && o.id_cliente_ref === idCli) ||
                   (numCli && String(o.num_cliente) === String(numCli));
@@ -18064,8 +18456,10 @@ function guardarLiq(idEx) {
           // umbrales (la alerta abierta se actualiza, no se duplica) y el perfil.
           verificarUmbralesCliente(idCli, nomCli, numCli, fraccion, opExcluida(datos) ? 0 : datos.subtotal_mxn, datos.fecha_pago, idEx, function(){
             verificarPerfilTransaccional(idCli, nomCli, numCli, datos.fecha_pago, function(){
-              toast('Operacion actualizada' + (cambios.length ? ' (' + cambios.map(function(x){ return x.campo; }).join(', ') + ')' : ', sin cambios'),'s');
-              pgOps();
+              verificarConyugeOp(cliOp, datos, function(){
+                toast('Operacion actualizada' + (cambios.length ? ' (' + cambios.map(function(x){ return x.campo; }).join(', ') + ')' : ', sin cambios'),'s');
+                pgOps();
+              });
             });
           }, datos);
         });
@@ -18083,8 +18477,10 @@ function guardarLiq(idEx) {
           verificarUmbralesCliente(idCli, nomCli, numCli, fraccion, opExcluida(datos) ? 0 : datos.subtotal_mxn, datos.fecha_pago, item.id, function(){
             alertaDDROperacion(idCli, datos);
             verificarPerfilTransaccional(idCli, nomCli, numCli, datos.fecha_pago, function(){
-              toast('Operacion guardada','s');
-              pgOps();
+              verificarConyugeOp(cliOp, Object.assign({}, datos, { id: item.id }), function(){
+                toast('Operacion guardada','s');
+                pgOps();
+              });
             });
           }, datos);
         }
@@ -18591,6 +18987,7 @@ function procesarExcel(data, fraccion, scrListo) {
         // Cliente de riesgo Alto: alerta de revision, o de debida diligencia
         // reforzada vencida, igual que en la captura manual.
         if (datos.id_cliente_ref) alertaDDROperacion(datos.id_cliente_ref, datos);
+        if (datos.id_cliente_ref) verificarConyugeOp(clientePorId(datos.id_cliente_ref), Object.assign({}, datos, { id: item && item.id ? item.id : '' }), null);
         if (guardados === registros.length) {
           pensadorOff();
           toast(guardados + ' registros importados de "' + sheetName + '"', 's');
