@@ -2563,14 +2563,18 @@ var COLS_INDEXADAS = {
   PLD_Clientes: ['num_cliente','rfc','entidad_id','tipo','riesgo','estatus'],
   PLD_Alertas:  ['id_cliente_ref','num_cliente','entidad_id'],
   // Tercera tanda (7 dic 2026): las operaciones, la lista que mas crece.
-  PLD_Ops_Liq:  ['id_cliente_ref','num_cliente','entidad_id','inmueble_id','fraccion']
+  PLD_Ops_Liq:  ['id_cliente_ref','num_cliente','entidad_id','inmueble_id','fraccion'],
+  // Cuarta tanda (7 dic 2026): los avisos, para el control mensual, el
+  // aviso de plazos por entidad y la busqueda de avisos por cliente (el del
+  // aviso o su conyuge cotitular en regimen conyugal).
+  PLD_Operaciones: ['entidad_id','fraccion','id_cliente_ref','cotitular_ref']
 };
 
 // Listas cuyas columnas se comprueban en SharePoint antes de escribirlas. Graph
 // rechaza el guardado completo si trae una columna que no existe, asi que una
 // lista nueva en COLS_INDEXADAS solo llena las columnas que el administrador
 // ya creo; las demas se omiten sin romper el guardado.
-var COLS_A_COMPROBAR = { PLD_Ops_Liq: true };
+var COLS_A_COMPROBAR = { PLD_Ops_Liq: true, PLD_Operaciones: true };
 var _colsSP = {};   // lista -> { nombre interno: true }
 function conColumnasSP(lista, cb, forzar) {
   if (forzar) delete _colsSP[lista];
