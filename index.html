@@ -2285,6 +2285,35 @@ function spGetEntidad(lista, entId, cb) {
   spGet(lista, cb, entId ? "fields/entidad_id eq '" + odataStr(entId) + "'" : null);
 }
 
+// Operaciones (PLD_Ops_Liq) de uno o varios clientes, filtradas en SharePoint
+// por las columnas indexadas id_cliente_ref y num_cliente (7 dic 2026). Es un
+// superconjunto de lo que cada pantalla tomaba de la lista completa (por id o
+// por numero de cliente), y cada una sigue aplicando su propio filtro encima.
+// claves: [{ id, num }]; las vacias se ignoran. Sin claves entrega [].
+function spOpsDeClientes(claves, cb) {
+  var partes = [], vistos = {};
+  var agrega = function(campo, v){
+    if (v === undefined || v === null || String(v) === '') return;
+    var k = campo + '|' + String(v);
+    if (vistos[k]) return;
+    vistos[k] = true;
+    partes.push('fields/' + campo + " eq '" + odataStr(v) + "'");
+  };
+  (claves || []).forEach(function(k){ if (k) { agrega('id_cliente_ref', k.id); agrega('num_cliente', k.num); } });
+  if (!partes.length) { cb([]); return; }
+  spBuscar('PLD_Ops_Liq', partes.join(' or '), cb);
+}
+// Claves de un cliente y de los conyuges ligados a sus lotes (opsConConyugales
+// necesita las operaciones del otro), mas las que se agreguen.
+function clavesOps(cli, extra) {
+  var out = [];
+  if (cli) {
+    out.push({ id: cli.id, num: cli.num_cliente });
+    ligasConyugales(cli).forEach(function(k){ out.push({ id: k.conyugal.id, num: k.conyugal.num }); });
+  }
+  return out.concat(extra || []);
+}
+
 // El cliente de una alerta: por su id de SharePoint y, si no aparece, por su
 // numero de cliente (columna indexada), prefiriendo el de la misma entidad.
 // cb(null) si no existe.
@@ -2545,12 +2574,16 @@ var COLS_A_COMPROBAR = { PLD_Ops_Liq: true };
 var _colsSP = {};   // lista -> { nombre interno: true }
 function conColumnasSP(lista, cb, forzar) {
   if (forzar) delete _colsSP[lista];
-  if (!COLS_A_COMPROBAR[lista] || _colsSP[lista]) { cb(); return; }
+  if (!COLS_A_COMPROBAR[lista] || (_colsSP[lista] && _colsSP[lista]._completo)) { cb(); return; }
   var lid = App.listas[lista];
   if (!lid) { cb(); return; }
   graph('GET', '/sites/'+App.siteId+'/lists/'+lid+'/columns?$select=name&$top=500', null, function(d){
     // Sin respuesta no se guarda nada en cache: el siguiente guardado reintenta.
-    if (d && d.value) { var m = {}; d.value.forEach(function(c){ m[c.name] = true; }); _colsSP[lista] = m; }
+    if (d && d.value) {
+      var m = {}; d.value.forEach(function(c){ m[c.name] = true; });
+      m._completo = COLS_INDEXADAS[lista].every(function(c){ return m[c]; });
+      _colsSP[lista] = m;
+    }
     cb();
   });
 }
@@ -9031,7 +9064,7 @@ function siguienteIdInm(lista) {
 }
 // Operaciones y efectivo de cada inmueble del cliente (para la pestana).
 function cargarUsoInmuebles(c) {
-  spGet('PLD_Ops_Liq', function(todas){
+  spOpsDeClientes(clavesOps(c), function(todas){
     var porInm = {};
     opsConConyugales(todas || [], c).forEach(function(o){
       if ((o.fraccion || 'INM') === 'ARI') return;
@@ -10240,7 +10273,7 @@ function cargarOperadoFicha() {
   var h = new Date(), d = new Date(h.getFullYear(), h.getMonth() - 6, h.getDate());
   var iso = function(x){ return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
   var desde = iso(d), hasta = iso(h);
-  spGet('PLD_Ops_Liq', function(todas){
+  spOpsDeClientes(clavesOps(c), function(todas){
     var cc = App.clienteActual;
     if (!cc || String(cc.id) !== String(c.id)) return;
     var ob = observadoReval(opsDelClienteReval(c, todas || [], desde, hasta));
@@ -12284,7 +12317,7 @@ function renderOpsCliente() {
   var c = App.clienteActual; if(!c) return;
   var el = document.getElementById('fd-ops'); if(!el) return;
 
-  spGet('PLD_Ops_Liq', function(todas) {
+  spOpsDeClientes(clavesOps(c), function(todas) {
     // Filtrar por este cliente (por id o por num_cliente)
     var ops = opsConConyugales(todas, c).filter(function(o) {
       return (c.id && o.id_cliente_ref === c.id) ||
@@ -14388,7 +14421,12 @@ function crearAvisoDesdeAlerta(alertaId) {
     });
 
     // Cargar operaciones acumuladas del cliente para pre-llenar liquidaciones
-    spGet('PLD_Ops_Liq', function(listaOps) {
+    // Aviso de 24 horas: solo la operacion que lo origino. Los demas: las del
+    // cliente de la alerta y de su conyuge.
+    var conOps = a.aviso24
+      ? function(fn){ if (!a.op_ref) { fn([]); return; } spGetUno('PLD_Ops_Liq', a.op_ref, function(o){ fn(o ? [o] : []); }); }
+      : function(fn){ spOpsDeClientes(clavesOps(cli, [{ id: a.id_cliente_ref, num: a.num_cliente }]), fn); };
+    conOps(function(listaOps) {
       var ahora = new Date();
       var hace6m = new Date(ahora.getFullYear(), ahora.getMonth()-6, ahora.getDate());
       var opsCliente = (a.aviso24 ? listaOps : opsConConyugales(listaOps, cli)).filter(function(o) {
@@ -17275,7 +17313,7 @@ function verificarUmbralesCliente(idCli, nomCli, numCli, fraccion, nuevaMonto, n
   var base = { nombre_cliente: nomCli || 'Sin nombre', num_cliente: numCli, id_cliente_ref: idCli, fraccion: fraccion, estatus_atencion: 'Pendiente' };
   var fin = function(){ if (cb) cb(); };
   if (!idCli && !numCli) { fin(); return; }
-  spGet('PLD_Ops_Liq', function(todas) {
+  spOpsDeClientes(clavesOps(cli, [{ id: idCli, num: numCli }]), function(todas) {
     var delCliente = opsConConyugales(todas || [], cli).filter(function(o) {
       if (idNuevoItem && String(o.id) === String(idNuevoItem)) return false;   // se agrega abajo, con los datos guardados
       var mismo = (idCli && o.id_cliente_ref === idCli) || (numCli && String(o.num_cliente) === String(numCli));
@@ -18516,7 +18554,7 @@ function verificarPerfilTransaccional(idCli, nomCli, numCli, fechaOp, cb) {
     else if (!cli && numCli && String(c.num_cliente) === String(numCli)) cli = c;
   });
 
-  spGet('PLD_Ops_Liq', function(todas) {
+  spOpsDeClientes(clavesOps(cli, [{ id: idCli, num: numCli }]), function(todas) {
     todas = opsConConyugales(todas || [], cli);
     var ops = (todas||[]).filter(function(o){
       var mismo = (idCli && o.id_cliente_ref === idCli) ||
@@ -18918,7 +18956,7 @@ function guardarLiq(idEx) {
     // Compraventa pagada en efectivo o metales preciosos: si con este pago el
     // inmueble llega a 8,025 UMA, la operacion no se registra (art. 32 fr. I).
     if (fraccion !== 'ARI' && esEfectivoArt32(datos)) {
-      spGet('PLD_Ops_Liq', function(todas){
+      spOpsDeClientes(clavesOps(cliOp, [{ id: datos.id_cliente_ref, num: datos.num_cliente }]), function(todas){
         var rCv = efectivoCvInmueble(todas || [], Object.assign({}, datos, { id: idEx || '' }), cliOp);
         if (rCv.excede) { alert(textoBloqueoEfCv(rCv)); return; }
         datos.ef_art32 = ''; guardarFinal(null);
@@ -18926,7 +18964,7 @@ function guardarLiq(idEx) {
       return;
     }
     if (fraccion !== 'ARI' || !esEfectivoArt32(datos)) { datos.ef_art32 = ''; guardarFinal(null); return; }
-    spGet('PLD_Ops_Liq', function(todas){
+    spOpsDeClientes(clavesOps(cliOp, [{ id: datos.id_cliente_ref, num: datos.num_cliente }]), function(todas){
       var r = efectivoArrMes(todas || [], Object.assign({}, datos, { id: idEx || '' }));
       if (r.excede && !confirm(textoEfArt32(r) + '\n\nSi registras la operacion, se marca y se avisa al oficial de cumplimiento. ¿Registrarla?')) return;
       datos.ef_art32 = r.excede ? r : '';
@@ -22201,7 +22239,8 @@ function revisarRentasSinPago(forzar, cb) {
       var pend = [];
       cl.forEach(function(c){ var e = ent(c); if ((forzar === true || fechas[e] !== h) && pend.indexOf(e) < 0) pend.push(e); });
       if (!pend.length) { fin(0); return; }
-      spGet('PLD_Ops_Liq', function(ops){
+      // Solo arrendamiento, filtrado en SharePoint (columna fraccion indexada).
+      spBuscar('PLD_Ops_Liq', "fields/fraccion eq 'ARI'", function(ops){
         spGet('PLD_Alertas', function(alertas){
           var n = 0;
           try {
