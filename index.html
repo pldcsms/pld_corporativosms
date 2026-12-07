@@ -2278,6 +2278,28 @@ function spBuscar(lista, filtro, cb) {
   spGet(lista, cb, filtro);
 }
 
+// Lectura limitada a una entidad (columna entidad_id indexada), o completa si
+// entId es null. Solo para lecturas que comparan entidad_id exacto: las que
+// toleran registros sin entidad (lista de clientes, alertas) leen completo.
+function spGetEntidad(lista, entId, cb) {
+  spGet(lista, cb, entId ? "fields/entidad_id eq '" + odataStr(entId) + "'" : null);
+}
+
+// El cliente de una alerta: por su id de SharePoint y, si no aparece, por su
+// numero de cliente (columna indexada), prefiriendo el de la misma entidad.
+// cb(null) si no existe.
+function clienteDeAlerta(a, cb) {
+  var porNumero = function(){
+    if (!a || !a.num_cliente) { cb(null); return; }
+    spBuscar('PLD_Clientes', "fields/num_cliente eq '" + odataStr(a.num_cliente) + "'", function(l){
+      l = l || [];
+      cb(l.filter(function(c){ return a.entidad_id && c.entidad_id === a.entidad_id; })[0] || l[0] || null);
+    });
+  };
+  if (a && a.id_cliente_ref) spGetUno('PLD_Clientes', a.id_cliente_ref, function(c){ if (c) cb(c); else porNumero(); });
+  else porNumero();
+}
+
 // Un item de Graph -> registro de la app: el JSON de Datos con su id, o los
 // fields crudos si no hay JSON. Lo comparten spGet y spGetUno para no divergir.
 function spMapear(item) {
@@ -2419,13 +2441,15 @@ function spCreate(lista, datos, cb) {
   if (!lid) { toast('Lista '+lista+' no encontrada','e'); if(cb) cb(null); return; }
   var titulo = datos.Title || datos.nombre || datos.razon_social || datos.folio || ('Item-'+Date.now());
   var _campos = {Title:String(titulo).substring(0,255), Datos:JSON.stringify(datos)};
-  Object.assign(_campos, camposIndexados(lista, datos));
-  graph('POST', '/sites/'+App.siteId+'/lists/'+lid+'/items',
-    {fields:_campos},
-    function(d) {
-      if (d && d.id) { datos.id=String(d.id); bitDesdeEscritura(lista, 'alta', null, datos, datos.id, ctxBit); if(cb) cb(datos); }
-      else { console.error('spCreate error:',d); toast('Error al guardar en SharePoint','e'); if(cb) cb(null); }
-    });
+  conColumnasSP(lista, function(){
+    Object.assign(_campos, camposIndexados(lista, datos));
+    graph('POST', '/sites/'+App.siteId+'/lists/'+lid+'/items',
+      {fields:_campos},
+      function(d) {
+        if (d && d.id) { datos.id=String(d.id); bitDesdeEscritura(lista, 'alta', null, datos, datos.id, ctxBit); if(cb) cb(datos); }
+        else { console.error('spCreate error:',d); toast('Error al guardar en SharePoint','e'); if(cb) cb(null); }
+      });
+  });
 }
 
 function spUpdate(lista, itemId, datos, cb) {
@@ -2434,14 +2458,16 @@ function spUpdate(lista, itemId, datos, cb) {
   if (!lid) { if(cb) cb(null); return; }
   var titulo = datos.Title || datos.nombre || datos.razon_social || ('Item-'+itemId);
   var _campos = {Title:String(titulo).substring(0,255), Datos:JSON.stringify(datos)};
-  Object.assign(_campos, camposIndexados(lista, datos));
   var escribir = function(antes){
-    graph('PATCH', '/sites/'+App.siteId+'/lists/'+lid+'/items/'+itemId+'/fields',
-      _campos,
-      function(d){
-        if (antes !== undefined && d && !d.error) bitDesdeEscritura(lista, 'edicion', antes, datos, itemId, ctxBit);
-        if(cb) cb(d);
-      });
+    conColumnasSP(lista, function(){
+      Object.assign(_campos, camposIndexados(lista, datos));
+      graph('PATCH', '/sites/'+App.siteId+'/lists/'+lid+'/items/'+itemId+'/fields',
+        _campos,
+        function(d){
+          if (antes !== undefined && d && !d.error) bitDesdeEscritura(lista, 'edicion', antes, datos, itemId, ctxBit);
+          if(cb) cb(d);
+        });
+    });
   };
   // Lista auditada: se lee el registro antes de reescribirlo, para la bitacora.
   if (BIT_LISTAS[lista] && !(ctxBit && ctxBit.omitir)) bitLeer(lid, itemId, function(antes){ escribir(antes || {}); });
@@ -2469,13 +2495,15 @@ function spPatch(lista, itemId, campos, cb) {
     var merged = Object.assign({}, actual, campos);
     var titulo = merged.Title || merged.nombre || merged.razon_social || ('Item-'+itemId);
     var _campos = {Title:String(titulo).substring(0,255), Datos:JSON.stringify(merged)};
-    Object.assign(_campos, camposIndexados(lista, merged));
-    graph('PATCH', '/sites/'+App.siteId+'/lists/'+lid+'/items/'+itemId+'/fields',
-      _campos,
-      function(d){
-        if (d && !d.error) bitDesdeEscritura(lista, 'edicion', actual, merged, itemId, ctxBit);
-        if(cb) cb(d);
-      });
+    conColumnasSP(lista, function(){
+      Object.assign(_campos, camposIndexados(lista, merged));
+      graph('PATCH', '/sites/'+App.siteId+'/lists/'+lid+'/items/'+itemId+'/fields',
+        _campos,
+        function(d){
+          if (d && !d.error) bitDesdeEscritura(lista, 'edicion', actual, merged, itemId, ctxBit);
+          if(cb) cb(d);
+        });
+    });
   });
 }
 
@@ -2504,14 +2532,41 @@ function spDelete(lista, itemId, cb) {
 // de verdad: por ahora nadie lee de estas columnas.
 var COLS_INDEXADAS = {
   PLD_Clientes: ['num_cliente','rfc','entidad_id','tipo','riesgo','estatus'],
-  PLD_Alertas:  ['id_cliente_ref','num_cliente','entidad_id']
+  PLD_Alertas:  ['id_cliente_ref','num_cliente','entidad_id'],
+  // Tercera tanda (7 dic 2026): las operaciones, la lista que mas crece.
+  PLD_Ops_Liq:  ['id_cliente_ref','num_cliente','entidad_id','inmueble_id','fraccion']
 };
+
+// Listas cuyas columnas se comprueban en SharePoint antes de escribirlas. Graph
+// rechaza el guardado completo si trae una columna que no existe, asi que una
+// lista nueva en COLS_INDEXADAS solo llena las columnas que el administrador
+// ya creo; las demas se omiten sin romper el guardado.
+var COLS_A_COMPROBAR = { PLD_Ops_Liq: true };
+var _colsSP = {};   // lista -> { nombre interno: true }
+function conColumnasSP(lista, cb, forzar) {
+  if (forzar) delete _colsSP[lista];
+  if (!COLS_A_COMPROBAR[lista] || _colsSP[lista]) { cb(); return; }
+  var lid = App.listas[lista];
+  if (!lid) { cb(); return; }
+  graph('GET', '/sites/'+App.siteId+'/lists/'+lid+'/columns?$select=name&$top=500', null, function(d){
+    // Sin respuesta no se guarda nada en cache: el siguiente guardado reintenta.
+    if (d && d.value) { var m = {}; d.value.forEach(function(c){ m[c.name] = true; }); _colsSP[lista] = m; }
+    cb();
+  });
+}
+// Columnas espejo que se pueden escribir hoy en la lista.
+function colsEscribibles(lista) {
+  var cols = COLS_INDEXADAS[lista];
+  if (!cols || !COLS_A_COMPROBAR[lista]) return cols;
+  var m = _colsSP[lista];
+  return m ? cols.filter(function(c){ return m[c]; }) : [];
+}
 
 // Devuelve SIEMPRE todas las columnas de la lista, con '' para lo vacio: si un
 // campo se borra en la app, la columna debe quedar vacia tambien y no
 // conservar el valor anterior.
 function camposIndexados(lista, datos) {
-  var cols = COLS_INDEXADAS[lista], out = {};
+  var cols = colsEscribibles(lista), out = {};
   if (!cols || !datos) return out;
   cols.forEach(function(c){
     var v = datos[c];
@@ -2573,8 +2628,24 @@ function rellenarColumnasIndexadas(lista, prog, cb, soloRevisar) {
     })();
   }
 
-  if (prog) prog('Leyendo registros...');
-  bajar('/sites/'+App.siteId+'/lists/'+lid+'/items?expand=fields&$top=999');
+  if (!COLS_A_COMPROBAR[lista]) {
+    if (prog) prog('Leyendo registros...');
+    bajar('/sites/'+App.siteId+'/lists/'+lid+'/items?expand=fields&$top=999');
+    return;
+  }
+  // Lista de la tercera tanda: las columnas las crea el administrador. Se
+  // vuelve a consultar SharePoint por si se acaban de crear.
+  if (prog) prog('Revisando columnas...');
+  conColumnasSP(lista, function(){
+    if (!_colsSP[lista]) { if (cb) cb({error:'No se pudieron leer las columnas de '+lista}); return; }
+    var faltan = cols.filter(function(c){ return !_colsSP[lista][c]; });
+    if (faltan.length) {
+      if (cb) cb({error:'Faltan columnas en '+lista+': '+faltan.join(', ')+'. Crealas en SharePoint como texto de una linea, indexadas y con ese nombre exacto.'});
+      return;
+    }
+    if (prog) prog('Leyendo registros...');
+    bajar('/sites/'+App.siteId+'/lists/'+lid+'/items?expand=fields&$top=999');
+  }, true);
 }
 
 // ================================================================
@@ -6354,7 +6425,7 @@ function pgDash() {
   var pend = 4;
   function done(){ pend--; if (pend<=0) dashRender(D, esTodas, entId); }
 
-  spGet('PLD_Clientes', function(l){
+  spGetEntidad('PLD_Clientes', esTodas ? null : entId, function(l){
     l = l || [];
     D.cli = esTodas ? filtrarPermitidas(l) : l.filter(function(c){ return c.entidad_id === entId; });
     App.clientes = D.cli;
@@ -7232,7 +7303,7 @@ function pgRevaluacion(clave) {
     App._reval = { ciclo: cic, evals: evals };
     renderReval();
   };
-  spGet('PLD_Clientes', function(l){
+  spGetEntidad('PLD_Clientes', esTodas ? null : entId, function(l){
     l = l || [];
     D.cli = esTodas ? filtrarPermitidas(l) : l.filter(function(c){ return c.entidad_id === entId; });
     App.clientes = D.cli;
@@ -15744,9 +15815,7 @@ function cargarOps(filtroEstatus, fraccion) {
 }
 
 function verOp(id) {
-  spGet('PLD_Operaciones', function(lista) {
-    var op = null;
-    lista.forEach(function(o){ if(String(o.id)===String(id)) op=o; });
+  spGetUno('PLD_Operaciones', id, function(op) {
     if (!op) { toast('No encontrado','e'); return; }
     App._opActual = op;
     renderFichaOp(op);
@@ -16113,9 +16182,7 @@ function submitOp(idEx, estatus) {
 //  GENERADOR XML AVISO INM (SPPLD)
 // ================================================================
 function generarXML(opId) {
-  spGet('PLD_Operaciones', function(lista) {
-    var op = null;
-    lista.forEach(function(o){ if(String(o.id)===String(opId)) op=o; });
+  spGetUno('PLD_Operaciones', opId, function(op) {
     if (!op) { toast('Operacion no encontrada','e'); return; }
 
     // Obtener datos del cliente del expediente
@@ -18302,9 +18369,7 @@ function aprobarCliente(alertaId) {
     var coins = _coincidenciasAlerta(a);
     if (coins.some(function(c){ return !c.decision; })) { toast('Resuelve todas las coincidencias en listas antes de aprobar', 'e'); return; }
     if (coins.some(function(c){ return c.decision === 'CONFIRMADA' && c.categoria !== 'PEP'; })) { toast('El cliente esta bloqueado por una coincidencia confirmada en lista de sanciones', 'e'); return; }
-    spGet('PLD_Clientes', function(listaCli) {
-      var cli = null;
-      listaCli.forEach(function(c){ if(String(c.id)===String(a.id_cliente_ref) || (a.num_cliente && String(c.num_cliente)===String(a.num_cliente))) cli=c; });
+    clienteDeAlerta(a, function(cli) {
       if (!cli) { toast('Cliente no encontrado','e'); return; }
       if (cli.bloqueo_scr) { toast('El cliente esta bloqueado por una coincidencia confirmada en lista de sanciones', 'e'); return; }
       // Un cliente nuevo de riesgo Alto no se aprueba sin debida diligencia
@@ -18344,9 +18409,7 @@ function rechazarClienteModificar(alertaId) {
   if (App.rol !== 'admin') { toast('Solo un administrador puede rechazar','e'); return; }
   spGetUno('PLD_Alertas', alertaId, function(a) {
     if (!a) { toast('Alerta no encontrada','e'); return; }
-    spGet('PLD_Clientes', function(listaCli) {
-      var cli = null;
-      listaCli.forEach(function(c){ if(String(c.id)===String(a.id_cliente_ref) || (a.num_cliente && String(c.num_cliente)===String(a.num_cliente))) cli=c; });
+    clienteDeAlerta(a, function(cli) {
       if (!cli) { toast('Cliente no encontrado','e'); return; }
       if (!confirm('¿Rechazar para modificar el expediente de "' + nombreClienteDatos(cli) + '"? Se desbloqueará su edición.')) return;
       var comEl = document.getElementById('apr-comentario');
@@ -20367,7 +20430,7 @@ function _generarExpedientesXLSX() {
   pensadorPaso('Generando el reporte de expedientes...');
   var entId = App.entidadActual ? App.entidadActual.id : null;
   var esConsolidada = entId === 'TODAS' || !entId;
-  spGet('PLD_Clientes', function(todos) {
+  spGetEntidad('PLD_Clientes', esConsolidada ? null : entId, function(todos) {
     var clientes = todos || [];
     if (!esConsolidada) clientes = clientes.filter(function(c){ return c.entidad_id===entId; });
     else clientes = filtrarPermitidas(clientes);
