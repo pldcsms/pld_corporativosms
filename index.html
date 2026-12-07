@@ -2249,7 +2249,18 @@ function spGet(lista, cb, filtro) {
       // vacia" de "no se pudo leer". Los callers que crean-si-no-existe
       // lo necesitan para no duplicar; el resto lo ignora sin romperse.
       if (!data || !data.value) {
-        if (cb) cb(acumulado, (data && data.error) || {code:'SinRespuesta'});
+        var err = (data && data.error) || {code:'SinRespuesta'};
+        // Lectura filtrada rechazada (casi siempre: una columna del filtro no
+        // tiene indice en SharePoint). Se lee la lista completa y se aplica el
+        // mismo filtro aqui, para que ningun calculo (umbrales, efectivo,
+        // perfil) corra sobre una lista vacia.
+        var coincide = filtro ? filtroLocal(filtro) : null;
+        if (coincide) {
+          avisoSinIndice(lista, err);
+          spGet(lista, function(todos, err2){ if (cb) cb(err2 ? todos : todos.filter(coincide), err2); });
+          return;
+        }
+        if (cb) cb(acumulado, err);
         return;
       }
       acumulado = acumulado.concat(data.value.map(spMapear));
@@ -2263,6 +2274,38 @@ function spGet(lista, cb, filtro) {
      // Se codifica por si un valor trae & o #, pero la barra se restaura: la
      // forma con `fields/campo` literal es la que se probo contra Graph.
      + (filtro ? '&$filter='+encodeURIComponent(filtro).replace(/%2F/g, '/') : ''));
+}
+
+// El mismo $filter que arma la app ("fields/x eq 'v' or fields/y eq 'w'"),
+// evaluado en el navegador sobre los registros ya mapeados. Compara contra el
+// JSON con la misma regla que el espejo (camposIndexados: String, vacio = '').
+// Devuelve null si el filtro trae otra sintaxis: entonces no hay respaldo.
+function filtroLocal(filtro) {
+  var cl = [];
+  var resto = String(filtro || '').replace(/fields\/(\w+) eq '((?:[^']|'')*)'/g, function(_, c, v){
+    cl.push({ c: c, v: v.replace(/''/g, "'") });
+    return '';
+  });
+  if (!cl.length || !/^(\s*or\s*)*\s*$/.test(resto)) return null;
+  return function(o){
+    return cl.some(function(k){
+      var x = o ? o[k.c] : '';
+      return (x === null || x === undefined ? '' : String(x)) === k.v;
+    });
+  };
+}
+// Un aviso por lista y sesion cuando una lectura filtrada se resolvio con la
+// lista completa por falta de indice. Al admin, en pantalla; a los demas solo
+// en la consola (no pueden arreglarlo).
+var _listasSinIndice = [];
+function avisoSinIndice(lista, err) {
+  var msg = String((err && err.message) || '');
+  console.warn('[SP] lectura filtrada rechazada en ' + lista + '; se leyo la lista completa.', msg || (err && err.code) || '');
+  if (!/index/i.test(msg) || _listasSinIndice.indexOf(lista) >= 0) return;
+  _listasSinIndice.push(lista);
+  if (App.rol !== 'admin') return;
+  var col = (msg.match(/Field '([^']+)'/) || [])[1];
+  toast('Falta un indice en SharePoint: ' + lista + (col ? ' (columna ' + col + ')' : '') + '. La app leyo la lista completa; funciona, pero mas lento. Revisalo en Configuracion > Mantenimiento de datos.', 'w');
 }
 
 // Escapa un valor para meterlo en un $filter de OData: la comilla simple se
@@ -4824,7 +4867,7 @@ function pgConfigMantenimiento() {
       +'<p style="font-size:13px;color:var(--tx2);line-height:1.6">Copia a columnas reales de SharePoint los campos que hoy solo viven dentro del JSON: '
       +'<span style="font-family:monospace;font-size:12px;color:var(--tx1)">'+COLS_INDEXADAS[l].join(', ')+'</span>. '
       +'Sirven para consultar del lado del servidor en vez de bajar la lista completa.</p>'
-      +'<p style="font-size:12px;color:var(--tx3);margin-top:8px;line-height:1.6">«Verificar» solo lee y reporta cuantos registros estan desfasados. '
+      +'<p style="font-size:12px;color:var(--tx3);margin-top:8px;line-height:1.6">«Verificar» solo lee: reporta cuantos registros estan desfasados y que columnas no tienen indice en SharePoint. '
       +'«Rellenar» escribe unicamente donde encuentra diferencias, asi que puedes ejecutarlo las veces que quieras. '
       +'Ninguno de los dos toca el JSON de <span style="font-family:monospace">Datos</span>.</p>'
       +'<div style="display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap">'
@@ -4867,6 +4910,22 @@ function guardarTipoCambioManual() {
   persistirPerfil('Tipo de cambio manual guardado', 'mant');
 }
 
+// Columnas espejo de la lista que no existen en SharePoint o que existen sin
+// indice. cb({ sinColumna:[], sinIndice:[] }) o cb(null) si no se pudo leer.
+function revisarIndicesSP(lista, cb) {
+  var lid = App.listas[lista], cols = COLS_INDEXADAS[lista] || [];
+  if (!lid) { cb(null); return; }
+  graph('GET', '/sites/'+App.siteId+'/lists/'+lid+'/columns?$select=name,indexed&$top=500', null, function(d){
+    if (!d || !d.value) { cb(null); return; }
+    var m = {};
+    d.value.forEach(function(c){ m[c.name] = c.indexed === true; });
+    cb({
+      sinColumna: cols.filter(function(c){ return !(c in m); }),
+      sinIndice:  cols.filter(function(c){ return (c in m) && !m[c]; })
+    });
+  });
+}
+
 function ejecutarRellenoIndexadas(lista, soloRevisar) {
   var btn  = document.getElementById(soloRevisar ? 'btn-idx-ver-'+lista : 'btn-idx-'+lista);
   var otro = document.getElementById(soloRevisar ? 'btn-idx-'+lista : 'btn-idx-ver-'+lista);
@@ -4880,9 +4939,26 @@ function ejecutarRellenoIndexadas(lista, soloRevisar) {
     if (otro) otro.disabled = false;
     if (r.error) { prog(''); toast(r.error, 'e'); return; }
     if (soloRevisar) {
-      prog(r.total+' revisados · '+r.pendientes+' desfasados · '+r.saltados+' al dia');
-      if (r.pendientes) toast(r.pendientes+' registros desfasados en '+lista+' — corre "Rellenar columnas"', 'w');
-      else toast(lista+': todos los registros al dia', 's');
+      prog(r.total+' revisados · '+r.pendientes+' desfasados · '+r.saltados+' al dia · revisando indices...');
+      revisarIndicesSP(lista, function(ix){
+        var txt = r.total+' revisados · '+r.pendientes+' desfasados · '+r.saltados+' al dia';
+        if (!ix) {
+          prog(txt+' · no se pudieron leer los indices');
+        } else if (ix.sinColumna.length || ix.sinIndice.length) {
+          prog(txt+(ix.sinIndice.length ? ' · SIN INDICE: '+ix.sinIndice.join(', ') : '')
+            +(ix.sinColumna.length ? ' · NO EXISTE: '+ix.sinColumna.join(', ') : ''));
+          if (st) st.style.color = 'var(--rj)';
+          toast(lista+': '+(ix.sinIndice.length ? 'faltan indices en '+ix.sinIndice.join(', ')+' (Configuracion de la lista > Columnas indizadas > Crear un nuevo indice)' : '')
+            +(ix.sinIndice.length && ix.sinColumna.length ? '; ' : '')
+            +(ix.sinColumna.length ? 'faltan las columnas '+ix.sinColumna.join(', ') : ''), 'e');
+          return;
+        } else {
+          prog(txt+' · indices completos');
+        }
+        if (st) st.style.color = '';
+        if (r.pendientes) toast(r.pendientes+' registros desfasados en '+lista+' — corre "Rellenar columnas"', 'w');
+        else toast(lista+': todos los registros al dia' + (ix ? ' y con indice' : ''), 's');
+      });
       return;
     }
     prog(r.total+' revisados · '+r.escritos+' actualizados · '+r.saltados+' sin cambio'
