@@ -2314,6 +2314,11 @@ function clavesOps(cli, extra) {
   return out.concat(extra || []);
 }
 
+// Id de la entidad seleccionada, o null en la vista consolidada (todas).
+function entidadSola() {
+  return App.entidadActual && App.entidadActual.id && App.entidadActual.id !== 'TODAS' ? App.entidadActual.id : null;
+}
+
 // El cliente de una alerta: por su id de SharePoint y, si no aparece, por su
 // numero de cliente (columna indexada), prefiriendo el de la misma entidad.
 // cb(null) si no existe.
@@ -13556,7 +13561,9 @@ function revisarPlazosAvisos() {
       : filtrarPermitidas(todas || []);
     var r = avisosPorVencer(t, 5), ah = (t || []).filter(function(a){ return a.aviso24 && !avisoPresentado(a) && a.estatus_atencion !== 'Cerrada'; });
     // Informes en ceros del mes anterior, a partir del dia 10 (vencen el 17).
-    spGet('PLD_Operaciones', function(avisos){
+    // Con una entidad seleccionada, solo sus avisos (columna entidad_id
+    // indexada): el informe en ceros se mide por entidad, con entidad exacta.
+    spGetEntidad('PLD_Operaciones', entidadSola(), function(avisos){
       spGet('PLD_Config', function(cfg){
         var item = (cfg || []).filter(function(c){ return c.clave === CLAVE_INF_CEROS; })[0] || null;
         var ic = Number(hoy().substring(8, 10)) >= 10 ? informesCerosPendientes(avisos || [], t || [], (item && item.registros) || {}) : { n: 0 };
@@ -15641,7 +15648,9 @@ function pgControlMensual() {
     + '<div class="psub">Por entidad, fraccion y mes: avisos presentados, avisos pendientes e informe en ceros (art. 25 de las Reglas). Plazo: dia 17 del mes siguiente, o el dia habil siguiente si es inhabil; con la facilidad de la UIF, exactamente el dia que toca al sexto digito del RFC de la entidad.</div></div>'
     + '<button class="btn" onclick="pgAvisos()">Volver</button></div>'
     + '<div id="ctl-ct"><div class="empty"><div class="spin" style="margin:0 auto"></div></div></div>');
-  spGet('PLD_Operaciones', function(avisos){
+  // Con una entidad seleccionada, solo sus avisos (columna entidad_id
+  // indexada); estadoMesControl compara la entidad exacta.
+  spGetEntidad('PLD_Operaciones', entidadSola(), function(avisos){
     spGet('PLD_Alertas', function(alertas){
       spGet('PLD_Config', function(cfg){
         var item = (cfg || []).filter(function(c){ return c.clave === CLAVE_INF_CEROS; })[0] || null;
