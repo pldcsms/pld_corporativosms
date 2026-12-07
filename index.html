@@ -12362,7 +12362,29 @@ function renderAvisosCliente() {
       + '. Haz clic en una fila para abrir el aviso.</div>'
       + '<div class="twrap"><table><thead><tr><th>Referencia</th><th>Fracción</th><th>Tipo de operación</th><th style="text-align:right">Valor pactado</th><th>Estatus</th><th>Fecha</th><th></th></tr></thead>'
       + '<tbody>' + rows + '</tbody></table></div>';
+    // El clic lo atiende el listener general de .op-row (verOp); aqui solo se
+    // anota que el aviso se abrio desde esta ficha, para que "Volver" regrese.
+    el.onclick = function(ev){
+      var tr = ev.target && ev.target.closest ? ev.target.closest('tr.op-row') : null;
+      if (tr) App._volverFicha = { op: tr.getAttribute('data-opid'), cli: c.id };
+    };
   });
+}
+
+// "Volver" desde un aviso: a la ficha del cliente (pestana Avisos) si se abrio
+// desde ahi; si no, a la lista de Avisos.
+function avisoDesdeFicha(op) {
+  var v = App._volverFicha;
+  return !!(v && op && String(v.op) === String(op.id));
+}
+function volverDeAviso() {
+  var v = App._volverFicha;
+  var cli = null;
+  if (avisoDesdeFicha(App._opActual)) (App.clientes || []).forEach(function(x){ if (String(x.id) === String(v.cli)) cli = x; });
+  if (!cli) { pgAvisos(); return; }
+  abrirFicha(cli.id);
+  var tab = [].filter.call(document.querySelectorAll('.ftab'), function(t){ return t.textContent === 'Avisos'; })[0];
+  if (tab) tab.click();
 }
 
 function renderOpsCliente() {
@@ -15837,6 +15859,7 @@ function informesCerosPendientes(avisos, alertas, regs) {
 }
 
 function pgAvisos() {
+  App._volverFicha = null;
   if (!tieneAcceso('avisos')) { sinAcceso('avisos'); return; }
   setSB('<div class="sb-sec">Avisos</div>'
     +'<div class="sb-item on av-todos">Todos</div>'
@@ -15927,7 +15950,7 @@ function renderFichaOp(op) {
     +'<div style="display:flex;gap:8px">'
     +'<button class="btn btn-p gen-xml-btn" data-xmlid="'+op.id+'">Generar XML</button>'
     +'<button class="btn" onclick="nuevaOpForm(App._opActual)">Editar</button>'
-    +'<button class="btn" onclick="pgAvisos()">Volver</button>'
+    +'<button class="btn" onclick="volverDeAviso()">'+(avisoDesdeFicha(op) ? 'Volver al cliente' : 'Volver')+'</button>'
     +'</div></div>'
     +(op.url_xml?'<div class="alerta-banner" style="background:var(--vd3);color:var(--vd);border-color:rgba(15,110,86,.15)">'
       +'XML generado el '+String(op.fecha_xml||'-').substring(0,10)+': '
