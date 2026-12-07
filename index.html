@@ -11810,6 +11810,7 @@ function renderFicha(c) {
     +'<div class="ftab" onclick="fichaTab(this,\'fd-duen\')">Dueno beneficiario</div>'
     +'<div class="ftab" onclick="fichaTab(this,\'fd-docs\');renderDocs()">Documentos</div>'
     +'<div class="ftab" onclick="fichaTab(this,\'fd-ops\');renderOpsCliente()">Operaciones</div>'
+    +(tieneAcceso('avisos') ? '<div class="ftab" onclick="fichaTab(this,\'fd-avs\');renderAvisosCliente()">Avisos</div>' : '')
     +'<div class="ftab" onclick="fichaTab(this,\'fd-ptx\');cargarOperadoFicha()">Perfil transaccional</div>'
     +'<div class="ftab" onclick="fichaTab(this,\'fd-scr\')">Screening</div>'
     +(c.es_arrendamiento==='SI' ? '<div class="ftab" onclick="fichaTab(this,\'fd-ctr\');renderContratos()">Contratos</div>' : '<div class="ftab" id="ftab-inm" onclick="fichaTab(this,\'fd-inm\');renderInmuebles()">Inmuebles</div>')
@@ -11828,6 +11829,7 @@ function renderFicha(c) {
     +'<div id="fd-duen" class="card-b" style="display:none">'+renderDuenBen(c)+'</div>'
     +'<div id="fd-docs" class="card-b" style="display:none"><div class="empty"><div class="spin" style="margin:0 auto"></div></div></div>'
     +'<div id="fd-ops" class="card-b" style="display:none"><div class="empty"><div class="spin" style="margin:0 auto"></div></div></div>'
+    +'<div id="fd-avs" class="card-b" style="display:none"></div>'
     +'<div id="fd-ptx" class="card-b" style="display:none">'+renderPerfilTx(c)+'</div>'
     +'<div id="fd-scr" class="card-b" style="display:none">'+renderResolucionesScr(c)+'</div>'
     +'<div id="fd-ctr" class="card-b" style="display:none"></div>'
@@ -11842,7 +11844,7 @@ function renderFicha(c) {
 
 function fichaTab(el,id) {
   document.querySelectorAll('.ftab').forEach(function(t){t.classList.remove('on');}); el.classList.add('on');
-  ['fd-datos','fd-dom','fd-rl','fd-bcs','fd-fid','fd-df','fd-dom-ext','fd-duen','fd-docs','fd-ops','fd-ptx','fd-scr','fd-ctr','fd-inm','fd-hist','fd-bit','fd-ddr'].forEach(function(i){
+  ['fd-datos','fd-dom','fd-rl','fd-bcs','fd-fid','fd-df','fd-dom-ext','fd-duen','fd-docs','fd-ops','fd-avs','fd-ptx','fd-scr','fd-ctr','fd-inm','fd-hist','fd-bit','fd-ddr'].forEach(function(i){
     var e=document.getElementById(i); if(e) e.style.display='none';
   });
   var t=document.getElementById(id); if(t) t.style.display='block';
@@ -12322,6 +12324,47 @@ function renderDomExt(c) {
 }
 
 // ── OPERACIONES DEL CLIENTE EN FICHA ─────────────────────────
+// ── AVISOS DEL CLIENTE EN FICHA ──────────────────────────────
+// Los avisos (PLD_Operaciones) en los que el cliente es el titular o el
+// conyuge cotitular de una compraventa en regimen conyugal. Se filtran en
+// SharePoint por las columnas indexadas id_cliente_ref y cotitular_ref
+// (7 dic 2026). Cada fila abre el aviso, como en la lista de Avisos.
+function renderAvisosCliente() {
+  var c = App.clienteActual; if (!c) return;
+  var el = document.getElementById('fd-avs'); if (!el) return;
+  el.innerHTML = '<div class="empty"><div class="spin" style="margin:0 auto"></div></div>';
+  var idc = odataStr(c.id);
+  spBuscar('PLD_Operaciones', "fields/id_cliente_ref eq '" + idc + "' or fields/cotitular_ref eq '" + idc + "'", function(lista, fallo){
+    var cc = App.clienteActual;
+    if (!cc || String(cc.id) !== String(c.id)) return;   // ya se abrio otro cliente
+    lista = (lista || []).filter(function(o){
+      return String(o.id_cliente_ref || '') === String(c.id) || String(o.cotitular_ref || '') === String(c.id);
+    });
+    if (fallo && !lista.length) { el.innerHTML = '<div class="empty">No se pudieron leer los avisos de este cliente.</div>'; return; }
+    if (!lista.length) { el.innerHTML = '<div class="empty">Sin avisos registrados para este cliente.</div>'; return; }
+    var fechaAv = function(o){ return String(o.fecha_operacion || o.fecha_registro || '').substring(0, 10); };
+    lista.sort(function(a, b){ return fechaAv(b) < fechaAv(a) ? -1 : fechaAv(b) > fechaAv(a) ? 1 : 0; });
+    var rows = lista.map(function(o){
+      var ec = o.estatus_aviso === 'Enviado' ? 'p-vd' : o.estatus_aviso === 'Listo' ? 'p-az' : 'p-gr';
+      var cot = String(o.cotitular_ref || '') === String(c.id);
+      return '<tr class="op-row" data-opid="' + o.id + '" style="cursor:pointer">'
+        + '<td style="font-family:monospace;font-size:11px;white-space:nowrap">' + capEsc(o.referencia_aviso || o.id || '-') + '</td>'
+        + '<td style="white-space:nowrap">' + ((o.fraccion || 'INM') === 'ARI' ? 'XV Arrendamiento' : 'V Compraventa') + '</td>'
+        + '<td>' + capEsc(o.tipo_operacion_desc || o.tipo_operacion || '-')
+        + (cot ? '<div style="font-size:11px;color:var(--az)">Cónyuge cotitular; el aviso está en el expediente de ' + capEsc(o.nombre_cliente || '') + '</div>' : '') + '</td>'
+        + '<td style="font-weight:500;text-align:right">$' + (parseFloat(o.valor_pactado || 0)).toLocaleString('es-MX') + '</td>'
+        + '<td><span class="pill ' + ec + '">' + capEsc(o.estatus_aviso || 'Borrador') + '</span></td>'
+        + '<td style="font-size:11px;color:var(--tx3)">' + (fechaAv(o) || '-') + '</td>'
+        + '<td><button class="btn btn-xs gen-xml-btn" data-xmlid="' + o.id + '">XML</button></td>'
+        + '</tr>';
+    }).join('');
+    el.innerHTML = '<div style="font-size:12px;color:var(--tx3);margin-bottom:8px">' + lista.length + (lista.length === 1 ? ' aviso' : ' avisos')
+      + '. Haz clic en una fila para abrir el aviso.</div>'
+      + '<div class="twrap"><table><thead><tr><th>Referencia</th><th>Fracción</th><th>Tipo de operación</th><th style="text-align:right">Valor pactado</th><th>Estatus</th><th>Fecha</th><th></th></tr></thead>'
+      + '<tbody>' + rows + '</tbody></table></div>';
+  });
+}
+
 function renderOpsCliente() {
   var c = App.clienteActual; if(!c) return;
   var el = document.getElementById('fd-ops'); if(!el) return;
