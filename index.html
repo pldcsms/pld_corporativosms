@@ -1657,7 +1657,7 @@ window.onload = function() {
       App.cuenta = resp.account; App.token = resp.accessToken;
       iniciarApp(); return;
     }
-    var cuentas = msalApp.getAllAccounts();
+    var cuentas = cuentasPropias();
     if (!cuentas.length) return;
     if (sesionGuardadaVencida()) { cerrarSesion(); return; }
     App.cuenta = cuentas[0];
@@ -1667,6 +1667,31 @@ window.onload = function() {
   }).catch(function(e){ console.error('MSAL error:',e); });
 };
 
+// Las apps publicadas en este mismo origen comparten la lista de cuentas de MSAL en el
+// navegador. Solo cuentan las del tenant de esta app: asi no se toma la cuenta de otra.
+function cuentasPropias() {
+  if (!msalApp || !msalApp.getAllAccounts) return [];
+  var inquilino = MSAL_CONFIG.auth.authority.split('/').pop().toLowerCase();
+  return msalApp.getAllAccounts().filter(function(c){ return String((c && c.tenantId) || '').toLowerCase() === inquilino; });
+}
+
+// Tambien comparten el almacenamiento del navegador. Al salir se borra solo lo de esta app:
+// se respetan las claves con prefijo de otra app y las de MSAL que no son de este registro
+// ni de este tenant (la sesion de la otra app sigue viva).
+var PREFIJOS_AJENOS = ['pm_'];
+function borrarClavesApp(alm) {
+  var inquilino = MSAL_CONFIG.auth.authority.split('/').pop();
+  var borrar = [];
+  for (var i = 0; i < alm.length; i++) {
+    var k = alm.key(i) || '';
+    var propiaMsal = k.indexOf(MSAL_CONFIG.auth.clientId) >= 0 || k.indexOf(inquilino) >= 0;
+    var deMsal = /^msal\.|^server-telemetry|^throttling|login\.windows\.net|login\.microsoftonline\.com/i.test(k);
+    var ajena = PREFIJOS_AJENOS.some(function(p){ return k.indexOf(p) === 0; });
+    if (propiaMsal || (!deMsal && !ajena)) borrar.push(k);
+  }
+  borrar.forEach(function(k){ alm.removeItem(k); });
+}
+
 function loginMicrosoft() {
   if (!initMsal()) return;
   document.getElementById('login-ct').innerHTML = '<div class="login-box"><div class="spin" style="margin:0 auto 10px"></div><p style="font-size:13px;color:var(--tx2)">Redirigiendo a Microsoft...</p></div>';
@@ -1675,8 +1700,8 @@ function loginMicrosoft() {
 
 function cerrarSesion() {
   // La apariencia elegida es una preferencia del navegador, no un dato de sesion: se conserva al salir.
-  var limpiar = function(){ try { var ui = localStorage.getItem('pld_ui'); localStorage.clear(); sessionStorage.clear(); if (ui) localStorage.setItem('pld_ui', ui); } catch(e) {} };
-  var cuenta = App.cuenta || (msalApp && msalApp.getAllAccounts && msalApp.getAllAccounts()[0]) || null;
+  var limpiar = function(){ try { var ui = localStorage.getItem('pld_ui'); borrarClavesApp(localStorage); borrarClavesApp(sessionStorage); if (ui) localStorage.setItem('pld_ui', ui); } catch(e) {} };
+  var cuenta = App.cuenta || cuentasPropias()[0] || null;
   if (msalApp && cuenta) {
     msalApp.logoutRedirect({
       account: cuenta,
